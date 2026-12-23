@@ -3,17 +3,17 @@
 ## Current State & Next Up
 
 ### Current State
-* **Status:** Pass 3 playable & visually verified (two-way combat: Dale's territorial close-range lure slam attack, player fish health/healing/death, and animated 3D trophy-catch respawn screen).
+* **Status:** Pass 4 playable & visually verified (smooth look-ahead boat obstacle avoidance steering and articulated Dale/oar/rod/cast animations).
 * **What Works:**
   * Octagonal low-poly diorama pond matching Tinh Hoang's flat-shaded gradient aesthetic ([ART_REFERENCE.md](./ART_REFERENCE.md)).
   * Animated translucent turquoise water surface, warm sandy pond bed, exposed boulders with foam rings & moss caps, tiered mint-emerald grass banks, segmented palms, confetti-leaf trees, bobbing lily pads with lotus blooms, drifting flat-bottomed clouds, and ambient floating leaf shards.
   * Articulated marigold-orange player koi with smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, dash burst with cooldown, **basic lunge attack** (`Left Click` or `F` / `E`) with cyan shockwave arc, **5-HP health system** (knockback, invulnerability frames, color-coded HUD pips, `+1 HP` heal on golden pellets, belly-up death animation, and **Belly Up! Respawn modal** with animated 3D trophy vignette of Dale holding you on the line), and 5 growth stages (*Pond Fry* → *Pond Sovereign*).
-  * **Territorial Fisherman in a Boat** (`src/boat.ts`): wooden rowboat with red-and-white bow cooler, oars, and a Dale Gribble-inspired fisherman (orange trucker cap with visor & front patch, dark aviator sunglasses, unbuttoned maroon shirt over white undershirt, navy jeans, glowing cigarette, fishing rod & bobber). Patrols smoothly without chasing; when the fish gets close, winds up his rod with a red/orange water telegraph ring and slams his lure down to deal `1` damage. Still takes 3 hits to sink with wood splinters, floating orange cap, `+3` bonus pellets, `Boats Sunk` counter, and respawn timer.
+  * **Territorial Fisherman in a Boat** (`src/boat.ts`): wooden boat with red-and-white bow cooler, compact stern outboard motor (vintage striped cowling, tiller handle, steering pivot, spinning 3-blade propeller, and prop-wash wake), and an articulated Dale Gribble-inspired fisherman (orange trucker cap with visor & front patch, dark aviator sunglasses, unbuttoned maroon shirt over white undershirt, navy jeans, glowing cigarette with rising smoke puffs, 3-segment flexing fishing rod & 6-segment catenary fishing line). Navigates open pond channels via look-ahead tangential obstacle avoidance and turn-rate-damped heading (zero rock snagging or jitter). When the fish gets close, Dale twists toward the target, winds up overhead with a flexing rod and red/orange water telegraph ring, whips a parabolic lure slam that triggers damage on splashdown, and smoothly recovers/reels back. Still takes 3 hits to sink with wood splinters, hit recoil jolts, floating orange cap, `+3` bonus pellets, `Boats Sunk` counter, and respawn timer.
   * **Adaptive Lo-Fi Ambient Web Audio Music** (`src/audio.ts`): slow, detuned Rhodes-style major-9th/7th chords with warm tape-filter rolloff, subtle vinyl/water noise bed, and hazy feedback delay that smoothly crossfades into brooding low-passed Phrygian/minor drones, muffled underwater heartbeat pulses, and sparse dark echoes during boat combat, plus organic water/wood/cast/hit/death SFX.
   * 4 ambient cyan-to-lime companion minnows, respawning golden pellets, ripple/splash/splinter VFX, and third-person follow/orbit camera.
 
 ### TODO List (Next Up)
-1. [ ] **Refine enemy mechanics & animations:** Fix the fisherman's boat getting hung up on pond rocks/obstacles and jittering (smooth obstacle avoidance / steering pathing), and polish the fisherman's wind-up, casting, and attack animations so they feel fluid and expressive rather than crude.
+1. [x] **Refine enemy mechanics & animations:** Fix the fisherman's boat getting hung up on pond rocks/obstacles and jittering (smooth obstacle avoidance / steering pathing), and polish the fisherman's wind-up, casting, and attack animations so they feel fluid and expressive rather than crude.
 2. [ ] **Add currency — Gummy Worms:** Reward the player with collectible/awarded **Gummy Worms** after defeating and sinking a fisherman's boat (with HUD counter and juicy drop/pickup feedback).
 3. [ ] **Sushi Chef Squid Item Shop:** Add an in-pond item shop run by a low-poly **sushi chef squid** where players spend Gummy Worms on upgrades:
    * A new unlockable **fish skin / visual look**.
@@ -29,6 +29,13 @@
 ---
 
 ## Milestones
+
+### 2026-12-23 — Pass 4: Smooth Boat Obstacle Avoidance & Expressive Fisherman Animations
+* **Built:**
+  * Replaced the fisherman boat's parametric oval + post-hoc push-out in `src/boat.ts` with a 7-waypoint open-water patrol loop, **look-ahead tangential obstacle avoidance** around pond boulders and banks, and **turn-rate-damped velocity steering** decoupled from position deltas (so even heavy hit recoil never jerks or jitters the boat's heading).
+  * Articulated the boat & Dale rig in `src/boat.ts`: replaced oars with a compact stern **outboard motor** (vintage marine-blue cowling with white/red stripes, pull-starter cap, tiller handle, turn-steering pivot, subtle engine vibration, spinning 3-blade propeller, and frothy stern prop-wash wake); added torso twist/lean, head tracking when the koi swims nearby, trucker-cap hit jolt, dual articulated arms (rod arm + free counterbalance arm), and a **3-segment flexing fishing rod** with an exact world-space tip anchor.
+  * Upgraded Dale's close-range cast into a fluid 4-phase animation (`windup` → `strike` → `recovery` → `cooldown`) with cubic/quadratic easing, rod-tip whip lag and damped rebound, parabolic bobber cast arcs (splashdown synced to exact strike impact), a **6-segment catenary fishing line**, and rising low-poly cigarette smoke puffs (`PALETTE.smokePuff` in `src/palette.ts`).
+* **Verified:** Passed strict `tsc --noEmit && vite build` and verified live in the browser with zero console/WebGL errors across smooth boulder avoidance, rowing strokes, wind-up/strike/recovery casting, and hit recoil.
 
 ### 2026-12-23 — Pass 3: Two-Way Combat, Fish Health & Respawn Flow
 * **Built:**
