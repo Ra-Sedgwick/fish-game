@@ -27,6 +27,7 @@ Open `http://localhost:5173` in your browser.
 | `Space` or `Shift` | Dash burst with wake ripples & splash |
 | Left-Click + Drag | Orbit camera around the pond |
 | Mouse Wheel | Zoom camera in / out |
+| `Enter` / `Space` / `R` | Respawn after reaching 0 HP |
 
 ## Project Structure
 
@@ -39,8 +40,9 @@ Open `http://localhost:5173` in your browser.
     ├── main.ts        # Scene setup, lighting, HUD, input, progression & main loop
     ├── palette.ts     # Centralized color tokens & vertex-color gradient helpers
     ├── pond.ts        # Octagonal diorama pond, banks, trees, rocks, lily pads, water & clouds
-    ├── fish.ts        # Player koi geometry, swimming, lunge attack, stages & companion minnows
-    ├── boat.ts        # Dale-inspired fisherman in rowboat, patrol, damage states & sinking
+    ├── fish.ts        # Player koi geometry, swimming, lunge attack, health/death & minnows
+    ├── boat.ts        # Dale-inspired fisherman, patrol, territorial lure attack & sinking
+    ├── trophyScene.ts # Animated 3D trophy-catch fisherman vignette for the Belly Up! death screen
     ├── pellets.ts     # Collectible golden pellets & safe-location spawner
     ├── effects.ts     # Expanding water ripples, splash droplets & wood splinter particles
     ├── camera.ts      # Third-person follow + mouse-drag orbit & zoom controller

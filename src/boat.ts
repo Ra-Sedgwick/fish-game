@@ -11,6 +11,14 @@ export interface BoatDamageResult {
   impactZ: number;
 }
 
+export interface FishermanStrikeEvent {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+type AttackPhase = 'idle' | 'windup' | 'strike' | 'cooldown';
+
 /**
  * Non-aggressive low-poly fisherman rowing peacefully around the pond.
  * Can be rammed/attacked by the player fish until the boat takes on water and sinks.
@@ -29,6 +37,11 @@ export class FishermanBoat {
   private readonly lineMesh: THREE.Mesh;
   private readonly foamRing: THREE.Mesh;
   private readonly capFloatGroup: THREE.Group;
+  private readonly telegraphGroup = new THREE.Group();
+  private readonly telegraphRing: THREE.Mesh;
+  private readonly telegraphFill: THREE.Mesh;
+  private readonly telegraphRingMat: THREE.MeshBasicMaterial;
+  private readonly telegraphFillMat: THREE.MeshBasicMaterial;
 
   private readonly flashMaterials: THREE.MeshStandardMaterial[] = [];
 
@@ -41,6 +54,17 @@ export class FishermanBoat {
   private sinkProgress = 0;
   private respawnTimer = 0;
   private rippleTimer = 0;
+
+  // Territorial close-range attack state (never chases player)
+  private attackPhase: AttackPhase = 'idle';
+  private attackTimer = 0;
+  private readonly attackTriggerRange = 4.7;
+  private readonly strikeRadius = 1.45;
+  private readonly windupDuration = 0.68;
+  private readonly strikeDuration = 0.24;
+  private readonly cooldownDuration = 1.45;
+  private readonly strikeTarget = new THREE.Vector3();
+  private strikeDelivered = false;
 
   constructor(private readonly waterLevel: number) {
     // Build hull, fisherman, rod, foam ring, and floating straw hat
@@ -69,12 +93,36 @@ export class FishermanBoat {
     this.capFloatGroup = this.createTruckerCapGroup();
     this.capFloatGroup.visible = false;
 
+    // Grounded water-surface telegraph ring for Dale's close-range lure slam
+    const ringGeo = new THREE.RingGeometry(this.strikeRadius - 0.14, this.strikeRadius, 16);
+    ringGeo.rotateX(-Math.PI / 2);
+    this.telegraphRingMat = new THREE.MeshBasicMaterial({
+      color: PALETTE.dangerTelegraph,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.telegraphRing = new THREE.Mesh(ringGeo, this.telegraphRingMat);
+
+    const fillGeo = new THREE.CircleGeometry(this.strikeRadius - 0.12, 16);
+    fillGeo.rotateX(-Math.PI / 2);
+    this.telegraphFillMat = new THREE.MeshBasicMaterial({
+      color: PALETTE.dangerCore,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.telegraphFill = new THREE.Mesh(fillGeo, this.telegraphFillMat);
+    this.telegraphGroup.add(this.telegraphFill, this.telegraphRing);
+    this.telegraphGroup.visible = false;
+
     this.hullGroup.add(this.fishermanGroup);
     this.group.add(this.hullGroup);
     this.group.add(this.foamRing);
     this.group.add(this.bobberMesh);
     this.group.add(this.lineMesh);
     this.group.add(this.capFloatGroup);
+    this.group.add(this.telegraphGroup);
 
     this.placeOnPatrol(0);
   }
@@ -420,6 +468,30 @@ export class FishermanBoat {
     return target.copy(this.group.position);
   }
 
+  public resetForNewRun(): void {
+    this.hp = this.maxHp;
+    this.state = 'patrolling';
+    this.attackPhase = 'idle';
+    this.attackTimer = 0;
+    this.strikeDelivered = false;
+    this.hitCooldown = 0;
+    this.hitFlashTimer = 0;
+    this.rockImpulse = 0;
+    this.recoilVel.set(0, 0, 0);
+    this.patrolAngle = -0.8;
+    this.placeOnPatrol(this.patrolAngle);
+    this.hullGroup.visible = true;
+    this.hullGroup.position.y = 0;
+    this.hullGroup.rotation.set(0, this.heading, 0);
+    this.bobberMesh.visible = true;
+    this.lineMesh.visible = true;
+    this.capFloatGroup.visible = false;
+    this.capFloatGroup.scale.setScalar(1);
+    this.telegraphGroup.visible = false;
+    this.foamRing.visible = true;
+    (this.foamRing.material as THREE.MeshBasicMaterial).opacity = 0.62;
+  }
+
   /**
    * Attempts to damage the boat when the player fish performs an attack nearby.
    */
@@ -455,6 +527,8 @@ export class FishermanBoat {
 
     if (this.hp <= 0) {
       this.state = 'sinking';
+      this.attackPhase = 'idle';
+      this.telegraphGroup.visible = false;
       this.sinkProgress = 0;
       this.bobberMesh.visible = false;
       this.lineMesh.visible = false;
@@ -472,7 +546,11 @@ export class FishermanBoat {
     time: number,
     swimRadius: number,
     obstacles: PondObstacle[],
-    onRipple: (x: number, z: number, strong: boolean) => void
+    playerPos: THREE.Vector3,
+    playerAlive: boolean,
+    onRipple: (x: number, z: number, strong: boolean) => void,
+    onWindupStart: () => void,
+    onStrike: (strike: FishermanStrikeEvent) => void
   ): void {
     if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
 
@@ -545,17 +623,111 @@ export class FishermanBoat {
       this.hullGroup.rotation.x =
         -damageRatio * 0.08 + Math.cos(time * 1.6) * 0.035;
 
-      // Gentle rod sway & floating bobber on water
-      this.rodPivot.rotation.x = Math.sin(time * 2.4) * 0.04;
-      const rodTipLocal = new THREE.Vector3(0.95, 2.25, 1.95);
+      // Territorial close-range lure slam attack (never deviates from patrol to chase!)
+      const distToPlayer = Math.hypot(
+        playerPos.x - this.group.position.x,
+        playerPos.z - this.group.position.z
+      );
+
+      if (!playerAlive && this.attackPhase !== 'idle') {
+        this.attackPhase = 'idle';
+        this.telegraphGroup.visible = false;
+      } else if (this.attackPhase === 'idle') {
+        this.telegraphGroup.visible = false;
+        if (playerAlive && distToPlayer <= this.attackTriggerRange) {
+          this.attackPhase = 'windup';
+          this.attackTimer = this.windupDuration;
+          this.strikeDelivered = false;
+          // Lock target spot near player's current position (clamped to rod reach around boat)
+          const dxP = playerPos.x - this.group.position.x;
+          const dzP = playerPos.z - this.group.position.z;
+          const clampedD = Math.min(distToPlayer, this.attackTriggerRange - 0.35);
+          const norm = Math.max(0.001, distToPlayer);
+          this.strikeTarget.set(
+            this.group.position.x + (dxP / norm) * clampedD,
+            this.waterLevel + 0.055,
+            this.group.position.z + (dzP / norm) * clampedD
+          );
+          this.telegraphGroup.visible = true;
+          onWindupStart();
+        }
+      } else if (this.attackPhase === 'windup') {
+        this.attackTimer -= dt;
+        const p = THREE.MathUtils.clamp(1 - this.attackTimer / this.windupDuration, 0, 1);
+        // Position telegraph in boat-local coordinates so it stays locked to the pond water spot
+        this.telegraphGroup.position.set(
+          this.strikeTarget.x - this.group.position.x,
+          0.055,
+          this.strikeTarget.z - this.group.position.z
+        );
+        this.telegraphRingMat.opacity = 0.45 + p * 0.5;
+        this.telegraphFillMat.opacity = 0.14 + p * 0.28;
+        this.telegraphFill.scale.setScalar(0.25 + p * 0.75);
+        this.telegraphRing.scale.setScalar(1.08 - p * 0.08);
+
+        if (this.attackTimer <= 0) {
+          this.attackPhase = 'strike';
+          this.attackTimer = this.strikeDuration;
+        }
+      } else if (this.attackPhase === 'strike') {
+        this.attackTimer -= dt;
+        if (!this.strikeDelivered) {
+          this.strikeDelivered = true;
+          onRipple(this.strikeTarget.x, this.strikeTarget.z, true);
+          onStrike({
+            x: this.strikeTarget.x,
+            z: this.strikeTarget.z,
+            radius: this.strikeRadius,
+          });
+        }
+        const fade = THREE.MathUtils.clamp(this.attackTimer / this.strikeDuration, 0, 1);
+        this.telegraphGroup.position.set(
+          this.strikeTarget.x - this.group.position.x,
+          0.055,
+          this.strikeTarget.z - this.group.position.z
+        );
+        this.telegraphRingMat.opacity = fade * 0.9;
+        this.telegraphFillMat.opacity = fade * 0.4;
+
+        if (this.attackTimer <= 0) {
+          this.attackPhase = 'cooldown';
+          this.attackTimer = this.cooldownDuration;
+          this.telegraphGroup.visible = false;
+        }
+      } else if (this.attackPhase === 'cooldown') {
+        this.attackTimer -= dt;
+        if (this.attackTimer <= 0) {
+          this.attackPhase = 'idle';
+        }
+      }
+
+      // Animate fishing rod & bobber based on idle fishing vs. windup/strike whip
+      let rodPitch = Math.sin(time * 2.4) * 0.04;
+      let bobberLocal = new THREE.Vector3(1.15, 0.04 + Math.sin(time * 3.8) * 0.045, 2.35)
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), this.heading);
+
+      if (this.attackPhase === 'windup') {
+        const p = THREE.MathUtils.clamp(1 - this.attackTimer / this.windupDuration, 0, 1);
+        rodPitch = THREE.MathUtils.lerp(0, -0.88, p); // Dale pulls rod back overhead
+        bobberLocal.set(
+          (this.strikeTarget.x - this.group.position.x) * 0.35,
+          1.45 + p * 0.9,
+          (this.strikeTarget.z - this.group.position.z) * 0.35
+        );
+      } else if (this.attackPhase === 'strike') {
+        rodPitch = 0.52; // Snaps rod forward into the water
+        bobberLocal.set(
+          this.strikeTarget.x - this.group.position.x,
+          0.02,
+          this.strikeTarget.z - this.group.position.z
+        );
+      }
+
+      this.rodPivot.rotation.x = rodPitch;
+      const rodTipLocal = new THREE.Vector3(0.95, 2.25 - rodPitch * 0.7, 1.95 + rodPitch * 0.4);
       rodTipLocal.applyEuler(this.hullGroup.rotation).add(this.hullGroup.position);
 
-      const bobberOffset = new THREE.Vector3(1.15, 0, 2.35).applyAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        this.heading
-      );
-      const bobberY = 0.04 + Math.sin(time * 3.8) * 0.045;
-      this.bobberMesh.position.set(bobberOffset.x, bobberY, bobberOffset.z);
+      this.bobberMesh.position.copy(bobberLocal);
 
       // Connect rod tip to bobber with fishing line
       const lineVec = new THREE.Vector3().subVectors(this.bobberMesh.position, rodTipLocal);

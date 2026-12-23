@@ -27,6 +27,8 @@ export class PlayerFish {
   public readonly group = new THREE.Group();
   public heading = 0; // radians, 0 faces +Z
   public speed = 0;
+  public readonly maxHp = 5;
+  public hp = 5;
   public dashCooldown = 0;
   public readonly dashDuration = 0.45;
   public readonly dashMaxCooldown = 1.6;
@@ -37,11 +39,15 @@ export class PlayerFish {
   private readonly rightFinPivot = new THREE.Group();
   private readonly attackArcMesh: THREE.Mesh;
   private readonly attackArcMat: THREE.MeshBasicMaterial;
+  private readonly flashMaterials: THREE.MeshStandardMaterial[] = [];
 
   private swimPhase = 0;
   private dashTimer = 0;
   private attackTimer = 0;
   private attackCooldown = 0;
+  private hurtInvulnTimer = 0;
+  private hitFlashTimer = 0;
+  private knockbackVel = new THREE.Vector3();
   private readonly attackDuration = 0.28;
   private readonly attackMaxCooldown = 0.52;
   private currentScale = FISH_STAGES[0].scale;
@@ -100,6 +106,7 @@ export class PlayerFish {
       0.04
     );
     const bodyMat = createLowPolyMaterial({ vertexColors: true, roughness: 0.48 });
+    this.flashMaterials.push(bodyMat);
     const body = new THREE.Mesh(paintedBody, bodyMat);
     body.castShadow = true;
     body.receiveShadow = true;
@@ -139,6 +146,7 @@ export class PlayerFish {
       side: THREE.DoubleSide,
       roughness: 0.42,
     });
+    this.flashMaterials.push(finMat);
     const dorsalGeo = applyVertexGradient(
       new THREE.ConeGeometry(0.24, 0.58, 3),
       PALETTE.fishFinBase,
@@ -216,6 +224,10 @@ export class PlayerFish {
     this.targetScale = scale;
   }
 
+  public get isAlive(): boolean {
+    return this.hp > 0;
+  }
+
   public get isDashing(): boolean {
     return this.dashTimer > 0;
   }
@@ -233,6 +245,53 @@ export class PlayerFish {
     return THREE.MathUtils.clamp(1 - this.dashCooldown / this.dashMaxCooldown, 0, 1);
   }
 
+  public takeDamage(amount: number, sourceX: number, sourceZ: number): { damaged: boolean; died: boolean } {
+    if (!this.isAlive || this.hurtInvulnTimer > 0) {
+      return { damaged: false, died: false };
+    }
+    this.hp = Math.max(0, this.hp - amount);
+    this.hurtInvulnTimer = 1.05;
+    this.hitFlashTimer = 0.26;
+
+    // Knock fish away from the strike impact
+    const dx = this.group.position.x - sourceX;
+    const dz = this.group.position.z - sourceZ;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    this.knockbackVel.set((dx / len) * 6.4, 0, (dz / len) * 6.4);
+    this.speed *= 0.25;
+
+    return { damaged: true, died: this.hp <= 0 };
+  }
+
+  public heal(amount: number): void {
+    if (!this.isAlive) return;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
+  public respawn(): void {
+    this.hp = this.maxHp;
+    this.speed = 0;
+    this.heading = Math.PI;
+    this.dashCooldown = 0;
+    this.dashTimer = 0;
+    this.attackCooldown = 0;
+    this.attackTimer = 0;
+    this.hurtInvulnTimer = 1.5;
+    this.hitFlashTimer = 0;
+    this.knockbackVel.set(0, 0, 0);
+    this.bankAngle = 0;
+    this.currentScale = FISH_STAGES[0].scale;
+    this.targetScale = FISH_STAGES[0].scale;
+    this.group.position.set(0, -0.32, 5.2);
+    this.group.rotation.y = this.heading;
+    this.modelRoot.rotation.set(0, 0, 0);
+    this.modelRoot.scale.setScalar(this.currentScale);
+    this.attackArcMesh.visible = false;
+    for (const m of this.flashMaterials) {
+      m.emissiveIntensity = 0;
+    }
+  }
+
   public update(
     dt: number,
     time: number,
@@ -243,6 +302,40 @@ export class PlayerFish {
     onDashStart: () => void,
     onAttackStart: () => void
   ): void {
+    if (this.hurtInvulnTimer > 0) this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      const intensity = this.hitFlashTimer > 0 ? 0.72 : 0;
+      for (const m of this.flashMaterials) {
+        m.emissive.setHex(PALETTE.dangerTelegraph);
+        m.emissiveIntensity = intensity;
+      }
+    }
+
+    // Belly-up floating animation while dead
+    if (!this.isAlive) {
+      this.attackArcMesh.visible = false;
+      this.group.position.addScaledVector(this.knockbackVel, dt);
+      this.knockbackVel.multiplyScalar(Math.exp(-5.0 * dt));
+      this.group.position.y = THREE.MathUtils.lerp(
+        this.group.position.y,
+        -0.06 + Math.sin(time * 2.1) * 0.035,
+        Math.min(1, 3.5 * dt)
+      );
+      this.modelRoot.rotation.z = THREE.MathUtils.lerp(
+        this.modelRoot.rotation.z,
+        Math.PI,
+        Math.min(1, 4.5 * dt)
+      );
+      this.modelRoot.rotation.x = THREE.MathUtils.lerp(
+        this.modelRoot.rotation.x,
+        0.08,
+        Math.min(1, 3 * dt)
+      );
+      this.tailPivot.rotation.y = Math.sin(time * 1.4) * 0.08;
+      return;
+    }
+
     // Handle dash & basic attack triggers
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
@@ -296,11 +389,12 @@ export class PlayerFish {
     const turnRate = 2.95 * (0.62 + 0.38 * Math.min(1, Math.abs(this.speed) / 4.0));
     this.heading += input.turn * turnRate * dt;
 
-    // Move along heading
+    // Move along heading + knockback impulse
     const dx = Math.sin(this.heading) * this.speed * dt;
     const dz = Math.cos(this.heading) * this.speed * dt;
-    this.group.position.x += dx;
-    this.group.position.z += dz;
+    this.group.position.x += dx + this.knockbackVel.x * dt;
+    this.group.position.z += dz + this.knockbackVel.z * dt;
+    this.knockbackVel.multiplyScalar(Math.exp(-6.5 * dt));
 
     // Softly keep inside circular pond swim basin
     const distFromCenter = Math.hypot(this.group.position.x, this.group.position.z);

@@ -80,6 +80,8 @@ export const PALETTE = {
   coolerRed: 0xd93b48,
   bobberRed: 0xe84855,
   attackArc: 0x4ef5e8,
+  dangerTelegraph: 0xff4757,
+  dangerCore: 0xff9f43,
 } as const;
 
 export type GradientAxis = 'x' | 'y' | 'z';

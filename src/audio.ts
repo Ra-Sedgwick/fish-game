@@ -325,6 +325,59 @@ export class PondAudio {
     this.playLoFiKey(587.33, now + 0.42, 1.6, 0.095, dest, 1100);
   }
 
+  public playFishermanCast(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Soft fishing rod whip / reel telegraph
+    this.playWaterWhoosh(now, 0.16, 1150, 0.075);
+  }
+
+  public playFishermanSplash(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Heavy lure/bobber plunk into the water
+    this.playWaterWhoosh(now, 0.24, 520, 0.13);
+    const plop = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    plop.type = 'sine';
+    plop.frequency.setValueAtTime(190, now);
+    plop.frequency.exponentialRampToValueAtTime(78, now + 0.14);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    plop.connect(gain);
+    gain.connect(this.masterGain);
+    plop.start(now);
+    plop.stop(now + 0.18);
+  }
+
+  public playPlayerHit(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Muffled underwater impact thump
+    const thump = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(150, now);
+    thump.frequency.exponentialRampToValueAtTime(48, now + 0.22);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    thump.connect(gain);
+    gain.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.27);
+  }
+
+  public playPlayerDeath(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Soft descending lo-fi minor cadence
+    const dest = this.delayIn ?? this.masterGain;
+    this.playLoFiKey(329.63, now, 0.9, 0.1, dest, 900);
+    this.playLoFiKey(293.66, now + 0.22, 0.9, 0.095, dest, 820);
+    this.playLoFiKey(261.63, now + 0.44, 1.0, 0.09, dest, 760);
+    this.playLoFiKey(220.0, now + 0.68, 1.7, 0.1, dest, 680);
+  }
+
   // ---------------------------------------------------------------------------
   // Warm Lo-Fi Instrument Voices
   // ---------------------------------------------------------------------------

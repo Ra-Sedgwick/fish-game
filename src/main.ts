@@ -4,6 +4,7 @@ import { PALETTE } from './palette';
 import { createPondEnvironment, type PondObstacle } from './pond';
 import { AmbientMinnow, FISH_STAGES, PlayerFish, type SwimInput } from './fish';
 import { FishermanBoat } from './boat';
+import { TrophyCatchScene } from './trophyScene';
 import { PondEffects } from './effects';
 import { PelletManager } from './pellets';
 import { PondAudio } from './audio';
@@ -99,6 +100,17 @@ hud.className = 'hud';
 hud.innerHTML = `
   <div class="hud-top">
     <div class="stat-card">
+      <div class="player-hp-wrap">
+        <span class="stat-label">Health</span>
+        <div class="player-hp-pips" id="player-hp-pips">
+          <div class="player-hp-pip filled"></div>
+          <div class="player-hp-pip filled"></div>
+          <div class="player-hp-pip filled"></div>
+          <div class="player-hp-pip filled"></div>
+          <div class="player-hp-pip filled"></div>
+        </div>
+      </div>
+      <div class="divider"></div>
       <div class="stat-block">
         <span class="stat-label">Pellets</span>
         <span class="stat-value" id="score-val">0</span>
@@ -151,12 +163,49 @@ const toast = document.createElement('div');
 toast.className = 'toast';
 app.appendChild(toast);
 
+const respawnOverlay = document.createElement('div');
+respawnOverlay.className = 'respawn-overlay';
+respawnOverlay.id = 'respawn-overlay';
+respawnOverlay.innerHTML = `
+  <div class="respawn-card">
+    <div class="respawn-title">Belly Up!</div>
+    <div class="respawn-sub">Caught on Dale's line!</div>
+    <div class="trophy-stage" id="trophy-stage"></div>
+    <div class="respawn-stats">
+      <div class="stat-block">
+        <span class="stat-label">Pellets</span>
+        <span class="stat-value" id="dead-pellets">0</span>
+      </div>
+      <div class="stat-block">
+        <span class="stat-label">Boats Sunk</span>
+        <span class="stat-value" id="dead-sunk">0</span>
+      </div>
+      <div class="stat-block">
+        <span class="stat-label">Stage</span>
+        <span class="stage-value" id="dead-stage">${FISH_STAGES[0].name}</span>
+      </div>
+    </div>
+    <button class="respawn-btn" id="respawn-btn" type="button">Respawn</button>
+    <div class="respawn-hint">Press Enter, Space, or click Respawn to swim again</div>
+  </div>
+`;
+app.appendChild(respawnOverlay);
+
+const trophyScene = new TrophyCatchScene(document.getElementById('trophy-stage')!);
+
 const scoreEl = document.getElementById('score-val')!;
 const sunkEl = document.getElementById('sunk-val')!;
 const stageEl = document.getElementById('stage-val')!;
 const dashFillEl = document.getElementById('dash-fill')!;
 const soundBtn = document.getElementById('sound-btn')!;
 const boatHpPips = Array.from(document.querySelectorAll<HTMLDivElement>('#boat-hp-pips .hp-pip'));
+const playerHpPips = Array.from(
+  document.querySelectorAll<HTMLDivElement>('#player-hp-pips .player-hp-pip')
+);
+const respawnBtn = document.getElementById('respawn-btn')!;
+const deadPelletsEl = document.getElementById('dead-pellets')!;
+const deadSunkEl = document.getElementById('dead-sunk')!;
+const deadStageEl = document.getElementById('dead-stage')!;
 
 let toastTimeout: number | undefined;
 function showToast(text: string): void {
@@ -181,6 +230,48 @@ function refreshBoatHud(visible: boolean): void {
   }
 }
 
+function refreshPlayerHpHud(): void {
+  const isDanger = playerFish.hp <= 1;
+  const isWarn = playerFish.hp === 2;
+  for (let i = 0; i < playerHpPips.length; i++) {
+    const pip = playerHpPips[i];
+    const filled = i < playerFish.hp;
+    pip.classList.toggle('filled', filled);
+    pip.classList.toggle('danger', filled && isDanger);
+    pip.classList.toggle('warn', filled && isWarn);
+  }
+}
+
+function showRespawnPrompt(): void {
+  deadPelletsEl.textContent = String(score);
+  deadSunkEl.textContent = String(boatsSunk);
+  deadStageEl.textContent = FISH_STAGES[currentStageIndex].name;
+  respawnOverlay.classList.add('visible');
+  trophyScene.show(FISH_STAGES[currentStageIndex].scale);
+}
+
+function respawnPlayer(): void {
+  if (playerFish.isAlive) return;
+  audio.unlock();
+  trophyScene.hide();
+  respawnOverlay.classList.remove('visible');
+  score = 0;
+  boatsSunk = 0;
+  currentStageIndex = 0;
+  combatMemoryTimer = 0;
+  scoreEl.textContent = '0';
+  sunkEl.textContent = '0';
+  stageEl.textContent = FISH_STAGES[0].name;
+  playerFish.respawn();
+  boat.resetForNewRun();
+  refreshPlayerHpHud();
+  effects.spawnRipple(playerFish.group.position.x, playerFish.group.position.z, true);
+  effects.spawnSplash(playerFish.group.position.x, playerFish.group.position.z, PALETTE.foam, 10);
+  showToast('Back in the pond!');
+}
+
+respawnBtn.addEventListener('click', respawnPlayer);
+
 // =============================================================================
 // 5. Input Handling
 // =============================================================================
@@ -199,6 +290,12 @@ window.addEventListener('keydown', (e) => {
     code === 'ArrowRight'
   ) {
     e.preventDefault();
+  }
+  if (!playerFish.isAlive) {
+    if ((code === 'Enter' || code === 'Space' || code === 'KeyR') && !e.repeat) {
+      respawnPlayer();
+    }
+    return;
   }
   if ((code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && !e.repeat) {
     dashQueued = true;
@@ -279,6 +376,10 @@ function addScore(points: number): boolean {
 function onPelletCollected(x: number, z: number): void {
   effects.spawnRipple(x, z, true);
   effects.spawnSplash(x, z, PALETTE.pelletCore, 10);
+  if (playerFish.hp < playerFish.maxHp) {
+    playerFish.heal(1);
+    refreshPlayerHpHud();
+  }
   const leveledUp = addScore(1);
   audio.playCollect(leveledUp);
 }
@@ -301,8 +402,48 @@ function animate(): void {
 
   pond.update(elapsed, dt);
 
-  boat.update(dt, elapsed, pond.swimRadius, pond.obstacles, (rx, rz, strong) =>
-    effects.spawnRipple(rx, rz, strong)
+  boat.update(
+    dt,
+    elapsed,
+    pond.swimRadius,
+    pond.obstacles,
+    playerFish.group.position,
+    playerFish.isAlive,
+    (rx, rz, strong) => effects.spawnRipple(rx, rz, strong),
+    () => {
+      combatMemoryTimer = Math.max(combatMemoryTimer, 4.5);
+      audio.playFishermanCast();
+    },
+    (strike) => {
+      effects.spawnSplash(strike.x, strike.z, PALETTE.dangerTelegraph, 9);
+      effects.spawnSplash(strike.x, strike.z, PALETTE.foam, 6);
+      audio.playFishermanSplash();
+
+      const distToStrike = Math.hypot(
+        playerFish.group.position.x - strike.x,
+        playerFish.group.position.z - strike.z
+      );
+      if (playerFish.isAlive && distToStrike <= strike.radius + 0.35) {
+        const res = playerFish.takeDamage(1, strike.x, strike.z);
+        if (res.damaged) {
+          combatMemoryTimer = 7.5;
+          refreshPlayerHpHud();
+          effects.spawnRipple(playerFish.group.position.x, playerFish.group.position.z, true);
+          effects.spawnSplash(
+            playerFish.group.position.x,
+            playerFish.group.position.z,
+            PALETTE.dangerTelegraph,
+            10
+          );
+          if (res.died) {
+            audio.playPlayerDeath();
+            showRespawnPrompt();
+          } else {
+            audio.playPlayerHit();
+          }
+        }
+      }
+    }
   );
 
   // Include active patrolling boat in dynamic obstacle list so fish doesn't clip inside hull
@@ -340,7 +481,7 @@ function animate(): void {
   );
 
   // Check basic attack impact against the fisherman's boat
-  if (playerFish.isAttacking && boat.isTargetable) {
+  if (playerFish.isAlive && playerFish.isAttacking && boat.isTargetable) {
     const result = boat.tryDamage(
       playerFish.group.position,
       playerFish.heading,
@@ -376,8 +517,11 @@ function animate(): void {
     playerFish.group.position.x - boatPosTmp.x,
     playerFish.group.position.z - boatPosTmp.z
   );
-  const inProximity = boat.isTargetable && distToBoat < 5.8;
-  const inCombat = boat.isTargetable && (inProximity || combatMemoryTimer > 0 || boat.hp < boat.maxHp);
+  const inProximity = playerFish.isAlive && boat.isTargetable && distToBoat < 5.8;
+  const inCombat =
+    playerFish.isAlive &&
+    boat.isTargetable &&
+    (inProximity || combatMemoryTimer > 0 || boat.hp < boat.maxHp);
 
   const targetIntensity = inCombat ? 1 : 0;
   const fadeRate = targetIntensity > combatIntensity ? 2.4 : 0.9;
@@ -391,8 +535,10 @@ function animate(): void {
     m.update(dt, elapsed, playerFish.group.position);
   }
 
-  const pickupRadius = 0.85 + FISH_STAGES[currentStageIndex].scale * 0.35;
-  pellets.update(elapsed, playerFish.group.position, pickupRadius, onPelletCollected);
+  if (playerFish.isAlive) {
+    const pickupRadius = 0.85 + FISH_STAGES[currentStageIndex].scale * 0.35;
+    pellets.update(elapsed, playerFish.group.position, pickupRadius, onPelletCollected);
+  }
 
   effects.update(dt);
   cameraController.update(dt, playerFish.group.position, playerFish.heading, playerFish.speed);
