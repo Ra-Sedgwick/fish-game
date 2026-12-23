@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
-
-export interface PondObstacle {
-  x: number;
-  z: number;
-  radius: number;
-}
+import { PALETTE, applyVertexGradient, createLowPolyMaterial } from '../palette';
+import { disposeObject3D } from '../utils/dispose';
+import type { LevelDefinition } from '../data/levelCatalog';
+import type { PondObstacle } from '../entities/enemy';
 
 interface FloatingPad {
   mesh: THREE.Group;
@@ -35,9 +32,9 @@ export interface PondEnvironment {
   swimRadius: number;
   obstacles: PondObstacle[];
   update(time: number, dt: number): void;
+  dispose(): void;
 }
 
-/** Deterministic PRNG so the pond diorama always looks handcrafted and balanced */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -49,22 +46,22 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export function createPondEnvironment(): PondEnvironment {
-  const rand = mulberry32(4207);
+/**
+ * Builds a complete low-poly pond diorama from a data-driven LevelDefinition,
+ * with full GPU disposal support for clean level transitions.
+ */
+export function createPondEnvironment(level: LevelDefinition): PondEnvironment {
+  const rand = mulberry32(level.seed);
   const group = new THREE.Group();
-  const waterLevel = 0.0;
-  const pondRadius = 11.4;
-  const swimRadius = 9.7;
+  const { waterLevel, pondRadius, swimRadius } = level;
   const obstacles: PondObstacle[] = [];
   const pads: FloatingPad[] = [];
   const clouds: DriftingCloud[] = [];
   const leaves: DriftingLeaf[] = [];
 
-  // ---------------------------------------------------------------------------
   // 1. Octagonal Beveled Diorama Base & Cliff Underside
-  // ---------------------------------------------------------------------------
   const rimGeo = applyVertexGradient(
-    new THREE.CylinderGeometry(16.6, 17.5, 1.4, 8),
+    new THREE.CylinderGeometry(pondRadius + 5.2, pondRadius + 6.1, 1.4, 8),
     0x383b4d,
     PALETTE.dioramaRim,
     'y',
@@ -79,16 +76,13 @@ export function createPondEnvironment(): PondEnvironment {
   rim.receiveShadow = true;
   group.add(rim);
 
-  // Angular floating cliff underside (tapered faceted rock island beneath the tray)
-  const cliffUnderGeo = new THREE.CylinderGeometry(16.2, 5.2, 7.5, 8, 2);
+  const cliffUnderGeo = new THREE.CylinderGeometry(pondRadius + 4.8, 5.2, 7.5, 8, 2);
   const cliffPos = cliffUnderGeo.attributes.position;
   for (let i = 0; i < cliffPos.count; i++) {
     const y = cliffPos.getY(i);
     if (y < 2.5) {
-      const jitterX = (rand() - 0.5) * 1.6;
-      const jitterZ = (rand() - 0.5) * 1.6;
-      cliffPos.setX(i, cliffPos.getX(i) + jitterX);
-      cliffPos.setZ(i, cliffPos.getZ(i) + jitterZ);
+      cliffPos.setX(i, cliffPos.getX(i) + (rand() - 0.5) * 1.6);
+      cliffPos.setZ(i, cliffPos.getZ(i) + (rand() - 0.5) * 1.6);
     }
   }
   const cliffUnder = new THREE.Mesh(
@@ -99,20 +93,14 @@ export function createPondEnvironment(): PondEnvironment {
   cliffUnder.rotation.y = Math.PI / 8;
   group.add(cliffUnder);
 
-  // Warm sandy pond bed (subdivided low-poly disc with gentle bowl depth)
-  const bedGeo = new THREE.CircleGeometry(15.6, 24);
-  bedGeo.rotateX(-Math.PI / 2);
-  // Build custom multi-ring pond basin geometry for crisp faceted bowl shading
-  const basinGeo = buildPondBasinGeometry(15.8, pondRadius, rand);
+  const basinGeo = buildPondBasinGeometry(pondRadius + 4.4, pondRadius, rand);
   const basin = new THREE.Mesh(
     applyVertexGradient(basinGeo, PALETTE.sandDeep, PALETTE.sandLight, 'y', 0.04),
     createLowPolyMaterial({ vertexColors: true, roughness: 0.92 })
   );
   basin.receiveShadow = true;
   group.add(basin);
-  bedGeo.dispose();
 
-  // Underwater decorative pebbles on the sand floor
   const pebbleMat = createLowPolyMaterial({ vertexColors: true });
   for (let i = 0; i < 28; i++) {
     const angle = rand() * Math.PI * 2;
@@ -133,13 +121,10 @@ export function createPondEnvironment(): PondEnvironment {
     group.add(pebble);
   }
 
-  // ---------------------------------------------------------------------------
   // 2. Tiered Overhanging Mint-Emerald Grass Banks & Cliff Terraces
-  // ---------------------------------------------------------------------------
   const bankSegments = 10;
   for (let i = 0; i < bankSegments; i++) {
     const angle = (i / bankSegments) * Math.PI * 2 + 0.15;
-    // Leave one slightly lower sandy cove in front (+Z) for clean camera sightlines
     const isFrontCove = Math.sin(angle) > 0.65;
     const bankDist = pondRadius + (isFrontCove ? 2.55 : 1.75 + rand() * 0.75);
     const bankRadius = isFrontCove ? 2.6 : 3.0 + rand() * 1.1;
@@ -150,7 +135,6 @@ export function createPondEnvironment(): PondEnvironment {
     bank.rotation.y = angle + rand() * 0.6;
     group.add(bank);
 
-    // Occasional second overhanging upper terrace on the back/sides (like Tinh Hoang's stacked ledges)
     if (!isFrontCove && i % 2 === 0) {
       const upper = createGrassTerrace(bankRadius * 0.72, bankHeight * 0.65, rand);
       upper.position.set(
@@ -161,7 +145,6 @@ export function createPondEnvironment(): PondEnvironment {
       upper.rotation.y = angle - 0.4;
       group.add(upper);
 
-      // Add a stylized tree or palm on high terraces
       const topY = bankHeight * 1.65 - 0.32;
       const treeX = Math.cos(angle) * (bankDist + 0.95);
       const treeZ = Math.sin(angle) * (bankDist + 0.95);
@@ -177,7 +160,6 @@ export function createPondEnvironment(): PondEnvironment {
       }
     }
 
-    // Scatter flowers & grass tufts on the lower bank top
     const propCount = isFrontCove ? 2 : 4;
     for (let p = 0; p < propCount; p++) {
       const pAngle = rand() * Math.PI * 2;
@@ -198,18 +180,19 @@ export function createPondEnvironment(): PondEnvironment {
     }
   }
 
-  // Add stepping stones around the shallow cove edge
   for (let i = 0; i < 4; i++) {
     const a = Math.PI * 0.36 + i * 0.22;
     const d = pondRadius + 0.35 + (i % 2) * 0.45;
-    const stoneGeo = applyVertexGradient(
-      new THREE.CylinderGeometry(0.65, 0.78, 0.32, 6),
-      PALETTE.rockMid,
-      PALETTE.steppingStone,
-      'y',
-      0.03
+    const stone = new THREE.Mesh(
+      applyVertexGradient(
+        new THREE.CylinderGeometry(0.65, 0.78, 0.32, 6),
+        PALETTE.rockMid,
+        PALETTE.steppingStone,
+        'y',
+        0.03
+      ),
+      pebbleMat
     );
-    const stone = new THREE.Mesh(stoneGeo, pebbleMat);
     stone.position.set(Math.cos(a) * d, -0.05, Math.sin(a) * d);
     stone.rotation.y = rand() * Math.PI;
     stone.castShadow = true;
@@ -217,17 +200,7 @@ export function createPondEnvironment(): PondEnvironment {
     group.add(stone);
   }
 
-  // ---------------------------------------------------------------------------
-  // 3. Emerging Pond Boulders (with Waterline Foam Rings & Collision Radii)
-  // ---------------------------------------------------------------------------
-  const boulderSpecs = [
-    { x: -4.2, z: -3.4, r: 1.55, h: 1.65 },
-    { x: 4.8, z: -2.2, r: 1.35, h: 1.3 },
-    { x: -1.8, z: 4.9, r: 1.15, h: 1.05 },
-    { x: 5.1, z: 4.4, r: 1.45, h: 1.45 },
-    { x: -6.4, z: 1.6, r: 1.25, h: 1.15 },
-  ];
-
+  // 3. Emerging Pond Boulders (data-driven from LevelDefinition)
   const foamMat = new THREE.MeshBasicMaterial({
     color: PALETTE.foam,
     transparent: true,
@@ -237,7 +210,7 @@ export function createPondEnvironment(): PondEnvironment {
 
   const rockFoamRings: { mesh: THREE.Mesh; phase: number }[] = [];
 
-  for (const spec of boulderSpecs) {
+  for (const spec of level.boulders) {
     const rockGroup = new THREE.Group();
     const mainGeo = new THREE.DodecahedronGeometry(spec.r, 0);
     const rPos = mainGeo.attributes.position;
@@ -256,17 +229,15 @@ export function createPondEnvironment(): PondEnvironment {
     rock.receiveShadow = true;
     rockGroup.add(rock);
 
-    // Small moss/grass cap on a couple of boulders
     if (spec.r > 1.3) {
-      const mossGeo = applyVertexGradient(
-        new THREE.CylinderGeometry(spec.r * 0.48, spec.r * 0.62, 0.24, 6),
-        PALETTE.grassRim,
-        PALETTE.grassTop,
-        'y',
-        0.03
-      );
       const moss = new THREE.Mesh(
-        mossGeo,
+        applyVertexGradient(
+          new THREE.CylinderGeometry(spec.r * 0.48, spec.r * 0.62, 0.24, 6),
+          PALETTE.grassRim,
+          PALETTE.grassTop,
+          'y',
+          0.03
+        ),
         createLowPolyMaterial({ vertexColors: true })
       );
       moss.position.y = spec.h * 0.78;
@@ -278,7 +249,6 @@ export function createPondEnvironment(): PondEnvironment {
       rockGroup.add(flower);
     }
 
-    // Crisp low-poly foam ring around the rock waterline
     const ringGeo = new THREE.RingGeometry(spec.r * 0.92, spec.r * 1.18, 9);
     ringGeo.rotateX(-Math.PI / 2);
     const ring = new THREE.Mesh(ringGeo, foamMat);
@@ -296,22 +266,8 @@ export function createPondEnvironment(): PondEnvironment {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // 4. Floating Low-Poly Lily Pads & Magenta Lotus Blooms
-  // ---------------------------------------------------------------------------
-  const padLocations = [
-    { x: -2.2, z: -5.8, s: 1.05, flower: true },
-    { x: -0.7, z: -6.7, s: 0.75, flower: false },
-    { x: 2.6, z: -5.4, s: 0.95, flower: true },
-    { x: 7.2, z: -0.4, s: 1.0, flower: false },
-    { x: 6.9, z: 1.3, s: 0.72, flower: true },
-    { x: -6.8, z: -2.0, s: 0.88, flower: false },
-    { x: -5.3, z: 5.5, s: 1.02, flower: true },
-    { x: -3.7, z: 6.4, s: 0.7, flower: false },
-    { x: 1.8, z: 6.8, s: 0.92, flower: false },
-  ];
-
-  for (const loc of padLocations) {
+  // 4. Floating Low-Poly Lily Pads & Lotus Blooms
+  for (const loc of level.lilyPads) {
     const pad = createLilyPad(loc.s, loc.flower, rand);
     pad.position.set(loc.x, waterLevel + 0.05, loc.z);
     const baseRot = rand() * Math.PI * 2;
@@ -325,17 +281,12 @@ export function createPondEnvironment(): PondEnvironment {
     });
   }
 
-  // ---------------------------------------------------------------------------
   // 5. Animated Flat-Shaded Translucent Turquoise Water Surface
-  // ---------------------------------------------------------------------------
-  const waterGeo = new THREE.CircleGeometry(pondRadius + 1.15, 28);
-  // Build a triangulated radial water grid so waves ripple cleanly across the pond
   const animatedWaterGeo = buildRadialWaterGeometry(pondRadius + 1.25, 11, 28);
   const waterPosAttr = animatedWaterGeo.attributes.position as THREE.BufferAttribute;
   const waterBasePos = new Float32Array(waterPosAttr.array.length);
   waterBasePos.set(waterPosAttr.array);
 
-  // Paint a cyan-to-turquoise radial gradient across the water facets
   const wColors = new Float32Array(waterPosAttr.count * 3);
   const cShallow = new THREE.Color(PALETTE.waterShallow);
   const cDeep = new THREE.Color(PALETTE.waterDeep);
@@ -349,7 +300,6 @@ export function createPondEnvironment(): PondEnvironment {
     wColors[i * 3 + 2] = tmpColor.b;
   }
   animatedWaterGeo.setAttribute('color', new THREE.BufferAttribute(wColors, 3));
-  waterGeo.dispose();
 
   const waterMat = createLowPolyMaterial({
     vertexColors: true,
@@ -363,7 +313,6 @@ export function createPondEnvironment(): PondEnvironment {
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
 
-  // Subtle shoreline foam ring around the perimeter of the pond
   const shoreFoamGeo = new THREE.RingGeometry(pondRadius - 0.15, pondRadius + 0.3, 24);
   shoreFoamGeo.rotateX(-Math.PI / 2);
   const shoreFoam = new THREE.Mesh(
@@ -378,9 +327,7 @@ export function createPondEnvironment(): PondEnvironment {
   shoreFoam.position.y = waterLevel + 0.025;
   group.add(shoreFoam);
 
-  // ---------------------------------------------------------------------------
   // 6. Low-Poly Flat-Bottomed Clouds & Drifting Confetti Leaf Shards
-  // ---------------------------------------------------------------------------
   for (let i = 0; i < 5; i++) {
     const cloud = createLowPolyCloud(rand);
     const angle = (i / 5) * Math.PI * 2 + rand() * 0.4;
@@ -427,11 +374,7 @@ export function createPondEnvironment(): PondEnvironment {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Animation update
-  // ---------------------------------------------------------------------------
   function update(time: number, dt: number): void {
-    // Ripple water vertices gently
     for (let i = 0; i < waterPosAttr.count; i++) {
       const bx = waterBasePos[i * 3];
       const bz = waterBasePos[i * 3 + 2];
@@ -446,7 +389,6 @@ export function createPondEnvironment(): PondEnvironment {
     waterPosAttr.needsUpdate = true;
     animatedWaterGeo.computeVertexNormals();
 
-    // Gentle foam ring pulsing around rocks & shore
     for (const rf of rockFoamRings) {
       const pulse = 1 + Math.sin(time * 2.1 + rf.phase) * 0.045;
       rf.mesh.scale.set(pulse, 1, pulse);
@@ -454,14 +396,12 @@ export function createPondEnvironment(): PondEnvironment {
     const shorePulse = 1 + Math.sin(time * 1.4) * 0.008;
     shoreFoam.scale.set(shorePulse, 1, shorePulse);
 
-    // Bob lily pads on water
     for (const p of pads) {
       p.mesh.position.y = p.baseY + Math.sin(time * 1.8 + p.phase) * 0.035;
       p.mesh.rotation.y = p.baseRot + Math.sin(time * 0.55 + p.phase) * 0.06;
       p.mesh.rotation.z = Math.cos(time * 1.3 + p.phase) * 0.03;
     }
 
-    // Drift clouds lazily around the diorama
     for (const c of clouds) {
       c.angle += c.speed * dt;
       c.mesh.position.x = Math.cos(c.angle) * c.radius;
@@ -470,7 +410,6 @@ export function createPondEnvironment(): PondEnvironment {
       c.mesh.lookAt(0, c.height, 0);
     }
 
-    // Flutter ambient golden/lime leaf shards
     for (const l of leaves) {
       const t = time * l.speed + l.phase;
       l.mesh.position.x = l.basePos.x + Math.sin(t) * 0.7;
@@ -480,18 +419,19 @@ export function createPondEnvironment(): PondEnvironment {
     }
   }
 
+  function dispose(): void {
+    disposeObject3D(group);
+  }
+
   return {
     group,
     waterLevel,
     swimRadius,
     obstacles,
     update,
+    dispose,
   };
 }
-
-// =============================================================================
-// Procedural Low-Poly Geometry Builders
-// =============================================================================
 
 function buildPondBasinGeometry(
   outerRadius: number,
@@ -509,7 +449,6 @@ function buildPondBasinGeometry(
     const ring: THREE.Vector3[] = [];
     for (let s = 0; s < segments; s++) {
       const a = (s / segments) * Math.PI * 2;
-      // Bowl shape: deep flat sand center, slopes up to shore apron
       let y = -1.85;
       if (radius > pondRadius - 1.5) {
         const shoreT = THREE.MathUtils.clamp((radius - (pondRadius - 1.5)) / 3.8, 0, 1);
@@ -518,7 +457,9 @@ function buildPondBasinGeometry(
         y += (rand() - 0.5) * 0.18;
       }
       const jitterR = r === 0 || r === rings ? 0 : (rand() - 0.5) * 0.35;
-      ring.push(new THREE.Vector3(Math.cos(a) * (radius + jitterR), y, Math.sin(a) * (radius + jitterR)));
+      ring.push(
+        new THREE.Vector3(Math.cos(a) * (radius + jitterR), y, Math.sin(a) * (radius + jitterR))
+      );
     }
     ringCoords.push(ring);
   }
@@ -577,24 +518,18 @@ function buildRadialWaterGeometry(
   return geo;
 }
 
-function createGrassTerrace(
-  radius: number,
-  height: number,
-  rand: () => number
-): THREE.Group {
+function createGrassTerrace(radius: number, height: number, rand: () => number): THREE.Group {
   const terrace = new THREE.Group();
   const sides = 6 + Math.floor(rand() * 2);
 
-  // Angular slate cliff base
-  const rockGeo = applyVertexGradient(
-    new THREE.CylinderGeometry(radius * 0.88, radius * 0.98, height, sides),
-    PALETTE.rockDark,
-    PALETTE.rockLight,
-    'y',
-    0.05
-  );
   const rock = new THREE.Mesh(
-    rockGeo,
+    applyVertexGradient(
+      new THREE.CylinderGeometry(radius * 0.88, radius * 0.98, height, sides),
+      PALETTE.rockDark,
+      PALETTE.rockLight,
+      'y',
+      0.05
+    ),
     createLowPolyMaterial({ vertexColors: true, roughness: 0.88 })
   );
   rock.position.y = height * 0.5;
@@ -602,17 +537,15 @@ function createGrassTerrace(
   rock.receiveShadow = true;
   terrace.add(rock);
 
-  // Overhanging thick beveled mint-emerald grass slab (signature Tinh Hoang look)
   const capHeight = 0.44;
-  const capGeo = applyVertexGradient(
-    new THREE.CylinderGeometry(radius * 1.04, radius * 0.96, capHeight, sides),
-    PALETTE.grassRimDark,
-    PALETTE.grassTop,
-    'y',
-    0.03
-  );
   const cap = new THREE.Mesh(
-    capGeo,
+    applyVertexGradient(
+      new THREE.CylinderGeometry(radius * 1.04, radius * 0.96, capHeight, sides),
+      PALETTE.grassRimDark,
+      PALETTE.grassTop,
+      'y',
+      0.03
+    ),
     createLowPolyMaterial({ vertexColors: true, roughness: 0.72 })
   );
   cap.position.y = height + capHeight * 0.35;
@@ -625,8 +558,6 @@ function createGrassTerrace(
 
 function createPalmTree(rand: () => number): THREE.Group {
   const palm = new THREE.Group();
-
-  // Curved segmented grey-beige trunk
   const segments = 5;
   let curY = 0;
   let curX = 0;
@@ -634,15 +565,14 @@ function createPalmTree(rand: () => number): THREE.Group {
     const segH = 0.68;
     const rTop = 0.24 - i * 0.025;
     const rBot = 0.28 - i * 0.025;
-    const segGeo = applyVertexGradient(
-      new THREE.CylinderGeometry(rTop, rBot, segH, 5),
-      PALETTE.palmTrunkDark,
-      PALETTE.palmTrunkLight,
-      'y',
-      0.03
-    );
     const seg = new THREE.Mesh(
-      segGeo,
+      applyVertexGradient(
+        new THREE.CylinderGeometry(rTop, rBot, segH, 5),
+        PALETTE.palmTrunkDark,
+        PALETTE.palmTrunkLight,
+        'y',
+        0.03
+      ),
       createLowPolyMaterial({ vertexColors: true })
     );
     const lean = i * 0.11;
@@ -654,7 +584,6 @@ function createPalmTree(rand: () => number): THREE.Group {
     curX += Math.sin(lean) * segH * 0.92;
   }
 
-  // Broad cyan-to-lime gradient paddle fronds
   const crown = new THREE.Group();
   crown.position.set(curX, curY + 0.1, 0);
   const frondCount = 6;
@@ -669,15 +598,16 @@ function createPalmTree(rand: () => number): THREE.Group {
     const frondGroup = new THREE.Group();
     frondGroup.rotation.y = angle;
 
-    // 2-segment drooping low-poly paddle frond
-    const innerGeo = applyVertexGradient(
-      new THREE.BoxGeometry(0.65, 0.08, 1.35),
-      PALETTE.frondBase,
-      PALETTE.grassMid,
-      'z',
-      0.03
+    const inner = new THREE.Mesh(
+      applyVertexGradient(
+        new THREE.BoxGeometry(0.65, 0.08, 1.35),
+        PALETTE.frondBase,
+        PALETTE.grassMid,
+        'z',
+        0.03
+      ),
+      frondMat
     );
-    const inner = new THREE.Mesh(innerGeo, frondMat);
     inner.position.set(0, 0.15, 0.7);
     inner.rotation.x = -0.22;
     inner.castShadow = true;
@@ -707,8 +637,6 @@ function createPalmTree(rand: () => number): THREE.Group {
 
 function createConfettiTree(rand: () => number): THREE.Group {
   const tree = new THREE.Group();
-
-  // Slim tan trunk with a fork
   const trunkMat = createLowPolyMaterial({ color: PALETTE.treeTrunk });
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.19, 2.7, 5), trunkMat);
   trunk.position.y = 1.35;
@@ -721,7 +649,6 @@ function createConfettiTree(rand: () => number): THREE.Group {
   branch.castShadow = true;
   tree.add(branch);
 
-  // Confetti-like faceted diamond leaf shards in cobalt, turquoise, emerald, and lemon
   const colors = [
     PALETTE.leafCobalt,
     PALETTE.leafTurquoise,
@@ -731,7 +658,6 @@ function createConfettiTree(rand: () => number): THREE.Group {
   ];
   const shardGeo = new THREE.OctahedronGeometry(0.28, 0);
   shardGeo.scale(1.0, 0.45, 0.72);
-
   const materials = colors.map((c) => createLowPolyMaterial({ color: c, roughness: 0.65 }));
 
   for (let i = 0; i < 42; i++) {
@@ -746,8 +672,7 @@ function createConfettiTree(rand: () => number): THREE.Group {
       Math.sin(phi) * Math.sin(theta) * r
     );
     leaf.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
-    const sc = 0.65 + rand() * 0.85;
-    leaf.scale.setScalar(sc);
+    leaf.scale.setScalar(0.65 + rand() * 0.85);
     leaf.castShadow = true;
     tree.add(leaf);
   }
@@ -801,7 +726,6 @@ function createGrassTuft(rand: () => number): THREE.Group {
 function createLilyPad(scale: number, withFlower: boolean, rand: () => number): THREE.Group {
   const padGroup = new THREE.Group();
 
-  // Notched low-poly pie cylinder for classic lily pad silhouette
   const padGeo = applyVertexGradient(
     new THREE.CylinderGeometry(scale, scale * 0.94, 0.09, 10, 1, false, 0.24, Math.PI * 2 - 0.48),
     PALETTE.frondBase,
@@ -855,15 +779,13 @@ function createLowPolyCloud(rand: () => number): THREE.Group {
     const r = 1.1 + (i === 0 ? 0.55 : rand() * 0.5);
     const geo = new THREE.IcosahedronGeometry(r, 1);
     const pos = geo.attributes.position;
-    // Slice bottom flat for Tinh Hoang's signature flat-bottomed clouds
     for (let v = 0; v < pos.count; v++) {
       if (pos.getY(v) < -r * 0.18) {
         pos.setY(v, -r * 0.18);
       }
     }
-    const painted = applyVertexGradient(geo, PALETTE.cloudUnder, PALETTE.cloudTop, 'y', 0.02);
     const puff = new THREE.Mesh(
-      painted,
+      applyVertexGradient(geo, PALETTE.cloudUnder, PALETTE.cloudTop, 'y', 0.02),
       createLowPolyMaterial({ vertexColors: true, roughness: 0.9 })
     );
     puff.position.set((i - (puffCount - 1) / 2) * 1.45, rand() * 0.25, (rand() - 0.5) * 0.55);

@@ -3,7 +3,7 @@
 ## Current State & Next Up
 
 ### Current State
-* **Status:** Pass 5 playable & visually verified (Gummy Worms currency dropped by sunken boats, pond-edge Sushi Chef Squid shop, Tuna Maki Catfish transformation, and Iron Jaws `2×` bite upgrade).
+* **Status:** Pass 6 playable & visually verified (clean modular architecture ready for full-game expansion: shared 3D asset factories, single shared `PortraitRenderer`, data-driven fish/upgrade/level catalogs, `Enemy`/`EnemyManager`, `LevelManager` with GPU disposal, state-driven `GameApp`, and modular `src/ui/` panels).
 * **What Works:**
   * Octagonal low-poly diorama pond matching Tinh Hoang's flat-shaded gradient aesthetic ([ART_REFERENCE.md](./ART_REFERENCE.md)).
   * Animated translucent turquoise water surface, warm sandy pond bed, exposed boulders with foam rings & moss caps, tiered mint-emerald grass banks, segmented palms, confetti-leaf trees, bobbing lily pads with lotus blooms, drifting flat-bottomed clouds, and ambient floating leaf shards.
@@ -30,6 +30,14 @@
 ---
 
 ## Milestones
+
+### 2026-12-23 — Pass 6: Full-Game Architecture Refactor (Shared Assets, Catalogs, `EnemyManager`, `LevelManager` & Modular UI)
+* **Built:**
+  * **Shared 3D Asset Factories & Single Portrait Renderer (`src/assets/`, `src/utils/dispose.ts`):** Extracted Koi/Catfish/Iron Jaws (`fishModels.ts`), 8-tentacle Chef Tako & counter props (`squidModel.ts`), and seated/standing Dale + cap + cooler (`daleModel.ts`) into single-source-of-truth builders shared across gameplay and modal vignettes. Consolidated `TrophyCatchScene` and `ShopPortraitScene` onto one singleton `sharedPortraitRenderer` (`portraitRenderer.ts`), eliminating redundant WebGL contexts.
+  * **Data-Driven Catalogs (`src/data/`):** Created `fishCatalog.ts`, `upgradeCatalog.ts`, and `levelCatalog.ts` so adding new fish species, shop upgrades, or levels is data-driven instead of hardcoded across `main.ts`.
+  * **Generic Enemy & Level Lifecycles (`src/entities/`, `src/world/`):** Introduced the `Enemy` interface (`enemy.ts`), multi-enemy `EnemyManager` (`enemyManager.ts`), data-driven `PondEnvironment` (`world/pond.ts`), and `LevelManager` (`world/levelManager.ts`) with clean `.dispose()` GPU cleanup across all entities, shared gummy worm assets (`worms.ts`), and zero-allocation `PondCameraController` (`camera.ts`).
+  * **Game State Machine & Modular UI (`src/game/`, `src/ui/`):** Slimmed `src/main.ts` to a 7-line bootstrapper, moved orchestration and explicit `GameMode` transitions (`menu | playing | paused | shop | dead`) into `GameApp` (`game/gameApp.ts`), and split DOM panels into `hud.ts`, `shopModal.ts`, `respawnModal.ts`, and `debugMenu.ts`.
+* **Verified:** Passed strict `tsc --noEmit && vite build` (34 modules, zero errors) and completed live end-to-end browser verification across Debug controls, Catfish progression, shared `PortraitRenderer` shop opening/reopening, Iron Jaws purchase, and 2-hit boat sinking with Gummy Worm drops.
 
 ### 2026-12-23 — Pass 5: Gummy Worms Currency & Chef Tako's Sushi Stall
 * **Built:**

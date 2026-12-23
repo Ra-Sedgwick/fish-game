@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PALETTE } from './palette';
+import { PALETTE } from '../palette';
 
 interface Ripple {
   mesh: THREE.Mesh;
@@ -143,5 +143,21 @@ export class PondEffects {
       p.mesh.scale.setScalar(sc);
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - t;
     }
+  }
+
+  public dispose(): void {
+    for (const r of this.ripples) {
+      this.group.remove(r.mesh);
+      r.material.dispose();
+    }
+    this.ripples.length = 0;
+    for (const p of this.droplets) {
+      this.group.remove(p.mesh);
+      (p.mesh.material as THREE.Material).dispose();
+    }
+    this.droplets.length = 0;
+    this.rippleGeo.dispose();
+    this.dropletGeo.dispose();
+    this.splinterGeo.dispose();
   }
 }

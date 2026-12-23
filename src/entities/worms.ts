@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
-import type { PondObstacle } from './pond';
+import { PALETTE, applyVertexGradient, createLowPolyMaterial } from '../palette';
+import type { PondObstacle } from './enemy';
 
 interface GummyWormItem {
   group: THREE.Group;
@@ -13,6 +13,13 @@ interface GummyWormItem {
   colorA: number;
 }
 
+interface WormComboAssets {
+  colorA: number;
+  segGeos: THREE.BufferGeometry[];
+  segMats: THREE.MeshStandardMaterial[];
+  haloMat: THREE.MeshBasicMaterial;
+}
+
 const WORM_COMBOS: readonly [number, number][] = [
   [PALETTE.gummyPink, PALETTE.gummyLime],
   [PALETTE.gummyBlue, PALETTE.gummyYellow],
@@ -20,27 +27,54 @@ const WORM_COMBOS: readonly [number, number][] = [
 ];
 
 /**
- * Collectible low-poly bi-color Gummy Worms dropped whenever a fisherman's boat sinks.
- * Worms pop into the air on bouncy arcs, splash onto the water, wriggle playfully,
- * and gently magnetize toward the player fish when nearby.
+ * Collectible low-poly bi-color Gummy Worms dropped whenever an enemy is defeated.
+ * Shares pre-built geometries & materials across all spawned worms (zero per-drop allocation).
  */
 export class GummyWormManager {
   public readonly group = new THREE.Group();
   private readonly worms: GummyWormItem[] = [];
-
-  private readonly segGeo: THREE.BufferGeometry;
   private readonly haloGeo: THREE.RingGeometry;
+  private readonly comboAssets: WormComboAssets[];
 
   constructor(
     private readonly waterLevel: number,
     private readonly swimRadius: number,
-    private readonly obstacles: PondObstacle[]
+    private readonly obstacles: readonly PondObstacle[]
   ) {
-    this.segGeo = new THREE.OctahedronGeometry(0.115, 0);
-    this.segGeo.scale(0.88, 0.88, 1.28);
+    const baseSeg = new THREE.OctahedronGeometry(0.115, 0);
+    baseSeg.scale(0.88, 0.88, 1.28);
 
     this.haloGeo = new THREE.RingGeometry(0.32, 0.46, 10);
     this.haloGeo.rotateX(-Math.PI / 2);
+
+    // Pre-build shared segment geometries & materials for each bi-color gummy combo
+    this.comboAssets = WORM_COMBOS.map(([colorA, colorB]) => {
+      const segGeos: THREE.BufferGeometry[] = [];
+      const segMats: THREE.MeshStandardMaterial[] = [];
+      for (let s = 0; s < 5; s++) {
+        const isFirstHalf = s < 2;
+        const cStart = isFirstHalf ? colorA : colorB;
+        const cEnd = s === 2 ? colorB : cStart;
+        segGeos.push(applyVertexGradient(baseSeg.clone(), cStart, cEnd, 'z', 0.03));
+        segMats.push(
+          createLowPolyMaterial({
+            vertexColors: true,
+            emissive: cStart,
+            emissiveIntensity: 0.28,
+            roughness: 0.24,
+          })
+        );
+      }
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: colorA,
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+      });
+      return { colorA, segGeos, segMats, haloMat };
+    });
+
+    baseSeg.dispose();
   }
 
   public spawnBurst(
@@ -50,23 +84,13 @@ export class GummyWormManager {
     onSplash?: (x: number, z: number) => void
   ): void {
     for (let i = 0; i < count; i++) {
-      const [colorA, colorB] = WORM_COMBOS[i % WORM_COMBOS.length];
+      const combo = this.comboAssets[i % this.comboAssets.length];
       const holder = new THREE.Group();
       const segments: THREE.Mesh[] = [];
 
-      const segCount = 5;
+      const segCount = combo.segGeos.length;
       for (let s = 0; s < segCount; s++) {
-        const isFirstHalf = s < 2;
-        const cStart = isFirstHalf ? colorA : colorB;
-        const cEnd = s === 2 ? colorB : cStart;
-        const mat = createLowPolyMaterial({
-          vertexColors: true,
-          emissive: cStart,
-          emissiveIntensity: 0.28,
-          roughness: 0.24,
-        });
-        const geo = applyVertexGradient(this.segGeo.clone(), cStart, cEnd, 'z', 0.03);
-        const seg = new THREE.Mesh(geo, mat);
+        const seg = new THREE.Mesh(combo.segGeos[s], combo.segMats[s]);
         const taper = s === 0 || s === segCount - 1 ? 0.82 : 1.04;
         seg.scale.setScalar(taper);
         seg.position.z = (s - (segCount - 1) * 0.5) * 0.16;
@@ -75,13 +99,7 @@ export class GummyWormManager {
         segments.push(seg);
       }
 
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: colorA,
-        transparent: true,
-        opacity: 0.62,
-        depthWrite: false,
-      });
-      const halo = new THREE.Mesh(this.haloGeo, haloMat);
+      const halo = new THREE.Mesh(this.haloGeo, combo.haloMat);
       halo.position.y = -0.04;
       halo.visible = false;
       holder.add(halo);
@@ -104,12 +122,10 @@ export class GummyWormManager {
         airborne: true,
         phase: Math.random() * Math.PI * 2,
         baseYaw: angle,
-        colorA,
+        colorA: combo.colorA,
       });
 
-      if (onSplash) {
-        onSplash(originX, originZ);
-      }
+      onSplash?.(originX, originZ);
     }
   }
 
@@ -143,21 +159,19 @@ export class GummyWormManager {
           onLandRipple(pos.x, pos.z);
         }
       } else {
-        // Bob & wriggle playfully on the water surface
         pos.y = this.waterLevel + 0.09 + Math.sin(time * 3.8 + w.phase) * 0.045;
         w.group.rotation.y = w.baseYaw + Math.sin(time * 1.7 + w.phase) * 0.35;
 
         const haloPulse = 1 + Math.sin(time * 4.2 + w.phase) * 0.16;
         w.halo.scale.set(haloPulse, 1, haloPulse);
 
-        // Gentle magnetic pull toward the fish when swimming close
         if (playerAlive) {
           const dx = playerPos.x - pos.x;
           const dz = playerPos.z - pos.z;
           const dist = Math.hypot(dx, dz);
 
           if (dist < pickupRadius + 0.25) {
-            this.disposeWorm(w);
+            this.group.remove(w.group);
             this.worms.splice(i, 1);
             onCollect(pos.x, pos.z, w.colorA);
             continue;
@@ -171,7 +185,6 @@ export class GummyWormManager {
         }
       }
 
-      // Keep worms cleanly inside the pond and outside rocks
       const r = Math.hypot(pos.x, pos.z);
       const maxR = this.swimRadius - 0.85;
       if (r > maxR && r > 0.001) {
@@ -189,7 +202,6 @@ export class GummyWormManager {
         }
       }
 
-      // Wriggle wave along the 5 gummy segments
       for (let s = 0; s < w.segments.length; s++) {
         const seg = w.segments[s];
         const wave = Math.sin(time * 7.2 + w.phase + s * 0.85);
@@ -199,12 +211,14 @@ export class GummyWormManager {
     }
   }
 
-  private disposeWorm(w: GummyWormItem): void {
-    this.group.remove(w.group);
-    for (const seg of w.segments) {
-      seg.geometry.dispose();
-      (seg.material as THREE.Material).dispose();
+  public dispose(): void {
+    this.group.clear();
+    this.worms.length = 0;
+    this.haloGeo.dispose();
+    for (const combo of this.comboAssets) {
+      for (const g of combo.segGeos) g.dispose();
+      for (const m of combo.segMats) m.dispose();
+      combo.haloMat.dispose();
     }
-    (w.halo.material as THREE.Material).dispose();
   }
 }

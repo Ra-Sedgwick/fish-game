@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
-import type { PondObstacle } from './pond';
+import { PALETTE, applyVertexGradient, createLowPolyMaterial } from '../palette';
+import type { PondObstacle } from './enemy';
 
 interface PelletItem {
   group: THREE.Group;
@@ -14,7 +14,6 @@ interface PelletItem {
 export class PelletManager {
   public readonly group = new THREE.Group();
   private readonly pellets: PelletItem[] = [];
-  private readonly targetCount = 6;
 
   private readonly orbGeo: THREE.BufferGeometry;
   private readonly orbMat: THREE.MeshStandardMaterial;
@@ -24,7 +23,8 @@ export class PelletManager {
   constructor(
     private readonly waterLevel: number,
     private readonly swimRadius: number,
-    private readonly obstacles: PondObstacle[]
+    private readonly obstacles: readonly PondObstacle[],
+    targetCount = 6
   ) {
     this.orbGeo = applyVertexGradient(
       new THREE.OctahedronGeometry(0.26, 0),
@@ -49,7 +49,7 @@ export class PelletManager {
       depthWrite: false,
     });
 
-    for (let i = 0; i < this.targetCount; i++) {
+    for (let i = 0; i < targetCount; i++) {
       this.spawnPellet(new THREE.Vector3(0, 0, 2.2));
     }
   }
@@ -130,5 +130,14 @@ export class PelletManager {
         this.spawnPellet(playerPos);
       }
     }
+  }
+
+  public dispose(): void {
+    this.group.clear();
+    this.pellets.length = 0;
+    this.orbGeo.dispose();
+    this.orbMat.dispose();
+    this.haloGeo.dispose();
+    this.haloMat.dispose();
   }
 }

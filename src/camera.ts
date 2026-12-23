@@ -2,8 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Smooth third-person follow camera with drag-to-orbit and scroll-to-zoom.
- * When the user drags the mouse, they can inspect the diorama from any angle;
- * when swimming forward after releasing drag, the camera gently drifts back behind the fish.
+ * Reuses scratch vectors (zero per-frame allocations) and exposes dispose() for cleanup.
  */
 export class PondCameraController {
   private yaw = 0; // radians around Y
@@ -17,20 +16,26 @@ export class PondCameraController {
   private manualOrbitCooldown = 0;
 
   private readonly lookTarget = new THREE.Vector3(0, -0.1, 0);
+  private readonly desiredLookTarget = new THREE.Vector3();
   private readonly desiredPos = new THREE.Vector3();
+
+  private readonly onPointerDown: (e: PointerEvent) => void;
+  private readonly onPointerMove: (e: PointerEvent) => void;
+  private readonly onPointerEnd: () => void;
+  private readonly onWheel: (e: WheelEvent) => void;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
-    domElement: HTMLElement
+    private readonly domElement: HTMLElement
   ) {
-    domElement.addEventListener('pointerdown', (e) => {
+    this.onPointerDown = (e: PointerEvent) => {
       this.isDragging = true;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      domElement.style.cursor = 'grabbing';
-    });
+      this.domElement.style.cursor = 'grabbing';
+    };
 
-    window.addEventListener('pointermove', (e) => {
+    this.onPointerMove = (e: PointerEvent) => {
       if (!this.isDragging) return;
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
@@ -40,28 +45,27 @@ export class PondCameraController {
       this.yaw -= dx * 0.0065;
       this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0055, 0.24, 1.28);
       this.manualOrbitCooldown = 2.6;
-    });
-
-    const endDrag = () => {
-      this.isDragging = false;
-      domElement.style.cursor = 'grab';
     };
-    window.addEventListener('pointerup', endDrag);
-    window.addEventListener('pointercancel', endDrag);
 
-    domElement.addEventListener(
-      'wheel',
-      (e) => {
-        e.preventDefault();
-        this.targetDistance = THREE.MathUtils.clamp(
-          this.targetDistance + e.deltaY * 0.01,
-          6.8,
-          24.0
-        );
-      },
-      { passive: false }
-    );
+    this.onPointerEnd = () => {
+      this.isDragging = false;
+      this.domElement.style.cursor = 'grab';
+    };
 
+    this.onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      this.targetDistance = THREE.MathUtils.clamp(
+        this.targetDistance + e.deltaY * 0.01,
+        6.8,
+        24.0
+      );
+    };
+
+    domElement.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerEnd);
+    window.addEventListener('pointercancel', this.onPointerEnd);
+    domElement.addEventListener('wheel', this.onWheel, { passive: false });
     domElement.style.cursor = 'grab';
   }
 
@@ -75,7 +79,6 @@ export class PondCameraController {
       this.manualOrbitCooldown = Math.max(0, this.manualOrbitCooldown - dt);
     }
 
-    // Gently swing behind the fish when swimming and not manually orbiting
     if (!this.isDragging && this.manualOrbitCooldown <= 0 && Math.abs(fishSpeed) > 0.6) {
       const behindYaw = fishHeading + Math.PI;
       const diff = normalizeAngle(behindYaw - this.yaw);
@@ -84,11 +87,12 @@ export class PondCameraController {
 
     this.distance = THREE.MathUtils.lerp(this.distance, this.targetDistance, Math.min(1, dt * 7));
 
-    // Blend slightly toward pond center so the diorama stays well-framed
-    const focusX = fishPosition.x * 0.78;
-    const focusZ = fishPosition.z * 0.78;
-    const focusY = fishPosition.y + 0.35;
-    this.lookTarget.lerp(new THREE.Vector3(focusX, focusY, focusZ), Math.min(1, dt * 6));
+    this.desiredLookTarget.set(
+      fishPosition.x * 0.78,
+      fishPosition.y + 0.35,
+      fishPosition.z * 0.78
+    );
+    this.lookTarget.lerp(this.desiredLookTarget, Math.min(1, dt * 6));
 
     const horizDist = Math.cos(this.pitch) * this.distance;
     const vertDist = Math.sin(this.pitch) * this.distance;
@@ -101,6 +105,14 @@ export class PondCameraController {
 
     this.camera.position.lerp(this.desiredPos, Math.min(1, dt * 8));
     this.camera.lookAt(this.lookTarget);
+  }
+
+  public dispose(): void {
+    this.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerEnd);
+    window.removeEventListener('pointercancel', this.onPointerEnd);
+    this.domElement.removeEventListener('wheel', this.onWheel);
   }
 }
 
