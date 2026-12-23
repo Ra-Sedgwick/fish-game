@@ -6,6 +6,7 @@ export interface SwimInput {
   forward: number; // -1..1
   turn: number; // -1..1 (left positive)
   dashPressed: boolean;
+  attackPressed: boolean;
 }
 
 export interface FishStage {
@@ -34,16 +35,37 @@ export class PlayerFish {
   private readonly tailPivot = new THREE.Group();
   private readonly leftFinPivot = new THREE.Group();
   private readonly rightFinPivot = new THREE.Group();
+  private readonly attackArcMesh: THREE.Mesh;
+  private readonly attackArcMat: THREE.MeshBasicMaterial;
 
   private swimPhase = 0;
   private dashTimer = 0;
+  private attackTimer = 0;
+  private attackCooldown = 0;
+  private readonly attackDuration = 0.28;
+  private readonly attackMaxCooldown = 0.52;
   private currentScale = FISH_STAGES[0].scale;
   private targetScale = FISH_STAGES[0].scale;
   private bankAngle = 0;
   private rippleAccumulator = 0;
 
   constructor() {
+    const arcGeo = new THREE.RingGeometry(0.45, 0.86, 10, 1, -Math.PI * 0.42, Math.PI * 0.84);
+    arcGeo.rotateX(-Math.PI / 2);
+    arcGeo.rotateY(-Math.PI / 2);
+    this.attackArcMat = new THREE.MeshBasicMaterial({
+      color: PALETTE.attackArc,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.attackArcMesh = new THREE.Mesh(arcGeo, this.attackArcMat);
+    this.attackArcMesh.position.set(0, 0.08, 0.65);
+    this.attackArcMesh.visible = false;
+
     this.buildGeometry();
+    this.modelRoot.add(this.attackArcMesh);
     this.group.add(this.modelRoot);
     this.group.position.set(0, -0.32, 2.2);
     this.heading = Math.PI; // Start facing into the pond
@@ -198,6 +220,14 @@ export class PlayerFish {
     return this.dashTimer > 0;
   }
 
+  public get isAttacking(): boolean {
+    return this.attackTimer > 0;
+  }
+
+  public get attackReach(): number {
+    return 1.15 + this.currentScale * 0.4;
+  }
+
   public get dashReadyRatio(): number {
     if (this.dashCooldown <= 0) return 1;
     return THREE.MathUtils.clamp(1 - this.dashCooldown / this.dashMaxCooldown, 0, 1);
@@ -210,11 +240,22 @@ export class PlayerFish {
     swimRadius: number,
     obstacles: PondObstacle[],
     onRipple: (x: number, z: number, strong: boolean) => void,
-    onDashStart: () => void
+    onDashStart: () => void,
+    onAttackStart: () => void
   ): void {
-    // Handle dash trigger
+    // Handle dash & basic attack triggers
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+    if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
+
+    if (input.attackPressed && this.attackCooldown <= 0) {
+      this.attackTimer = this.attackDuration;
+      this.attackCooldown = this.attackMaxCooldown;
+      this.speed = Math.max(this.speed, 7.6);
+      onRipple(this.group.position.x, this.group.position.z, true);
+      onAttackStart();
+    }
 
     if (input.dashPressed && this.dashCooldown <= 0) {
       this.dashTimer = this.dashDuration;
@@ -224,15 +265,27 @@ export class PlayerFish {
       onDashStart();
     }
 
+    // Animate attack crescent shockwave in front of the snout
+    if (this.attackTimer > 0) {
+      const progress = 1 - this.attackTimer / this.attackDuration;
+      this.attackArcMesh.visible = true;
+      const scale = 0.75 + progress * 1.15;
+      this.attackArcMesh.scale.set(scale, 1, scale);
+      this.attackArcMesh.position.z = 0.55 + progress * 0.45;
+      this.attackArcMat.opacity = (1 - progress) * 0.9;
+    } else {
+      this.attackArcMesh.visible = false;
+    }
+
     // Smooth steering & acceleration
-    const maxSpeed = this.isDashing ? 8.6 : 4.9;
-    const accel = this.isDashing ? 18.0 : 10.5;
+    const maxSpeed = this.isDashing || this.isAttacking ? 8.6 : 4.9;
+    const accel = this.isDashing || this.isAttacking ? 18.0 : 10.5;
     const drag = 4.2;
 
     if (input.forward !== 0) {
       const targetVel = input.forward > 0 ? maxSpeed * input.forward : -1.9;
       this.speed = THREE.MathUtils.lerp(this.speed, targetVel, Math.min(1, accel * dt));
-    } else if (this.isDashing) {
+    } else if (this.isDashing || this.isAttacking) {
       this.speed = THREE.MathUtils.lerp(this.speed, maxSpeed, Math.min(1, 10 * dt));
     } else {
       // Gentle forward glide & water drag
@@ -274,28 +327,37 @@ export class PlayerFish {
       }
     }
 
-    // Subtle vertical bobbing + shallow dash skim
-    const baseDepth = this.isDashing ? -0.18 : -0.34;
+    // Subtle vertical bobbing + shallow dash/attack skim
+    const baseDepth = this.isAttacking ? -0.14 : this.isDashing ? -0.18 : -0.34;
     const targetY = baseDepth + Math.sin(time * 2.6) * 0.055;
-    this.group.position.y = THREE.MathUtils.lerp(this.group.position.y, targetY, Math.min(1, 6 * dt));
+    this.group.position.y = THREE.MathUtils.lerp(this.group.position.y, targetY, Math.min(1, 7 * dt));
 
     // Grow smoothly when leveling up
     this.currentScale = THREE.MathUtils.lerp(this.currentScale, this.targetScale, Math.min(1, 4.5 * dt));
-    this.modelRoot.scale.setScalar(this.currentScale);
+    const lungeStretch = this.isAttacking ? 1.12 : 1.0;
+    this.modelRoot.scale.set(
+      this.currentScale,
+      this.currentScale,
+      this.currentScale * lungeStretch
+    );
 
     // Expressive swimming animation: tail wag, body wiggle, fin flutter & turn banking
     const speedRatio = Math.min(1.8, Math.abs(this.speed) / 4.5);
-    const wagFreq = 5.2 + speedRatio * 9.5;
+    const wagFreq = 5.2 + speedRatio * 9.5 + (this.isAttacking ? 10 : 0);
     this.swimPhase += dt * wagFreq;
 
-    const wagAmp = 0.24 + speedRatio * 0.34;
+    const wagAmp = 0.24 + speedRatio * 0.34 + (this.isAttacking ? 0.25 : 0);
     this.tailPivot.rotation.y = Math.sin(this.swimPhase) * wagAmp - input.turn * 0.22;
     this.modelRoot.rotation.y = -Math.sin(this.swimPhase) * (0.04 + speedRatio * 0.06);
 
     const targetBank = -input.turn * (0.16 + speedRatio * 0.14);
     this.bankAngle = THREE.MathUtils.lerp(this.bankAngle, targetBank, Math.min(1, 8 * dt));
     this.modelRoot.rotation.z = this.bankAngle;
-    this.modelRoot.rotation.x = this.isDashing ? -0.08 : Math.sin(time * 2.6) * 0.03;
+    this.modelRoot.rotation.x = this.isAttacking
+      ? -0.16
+      : this.isDashing
+        ? -0.08
+        : Math.sin(time * 2.6) * 0.03;
 
     const finFlutter = Math.sin(this.swimPhase * 0.85) * (0.15 + speedRatio * 0.18);
     this.leftFinPivot.rotation.y = finFlutter;

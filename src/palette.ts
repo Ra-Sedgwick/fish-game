@@ -62,6 +62,24 @@ export const PALETTE = {
   pelletGlow: 0xf59e1b,
   cloudTop: 0xf7f5ee,
   cloudUnder: 0xc4ca58,
+
+  // Fisherman boat & combat accents (Dale Gribble-inspired fisherman)
+  boatWoodLight: 0xd9a066,
+  boatWoodMid: 0xb5733b,
+  boatWoodDark: 0x6b4022,
+  capOrangeLight: 0xff7b1c,
+  capOrangeDark: 0xd94e0f,
+  shirtMaroonLight: 0x9c5a5a,
+  shirtMaroonDark: 0x733d3f,
+  undershirtWhite: 0xf4f2eb,
+  jeansNavy: 0x2b4570,
+  aviatorLens: 0x1c212b,
+  aviatorFrame: 0xc9b37e,
+  fishermanSkin: 0xf2c9a0,
+  cigaretteEmber: 0xff5a1f,
+  coolerRed: 0xd93b48,
+  bobberRed: 0xe84855,
+  attackArc: 0x4ef5e8,
 } as const;
 
 export type GradientAxis = 'x' | 'y' | 'z';

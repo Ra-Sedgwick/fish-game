@@ -23,11 +23,13 @@ export class PondEffects {
   private readonly droplets: SplashParticle[] = [];
   private readonly rippleGeo: THREE.RingGeometry;
   private readonly dropletGeo: THREE.OctahedronGeometry;
+  private readonly splinterGeo: THREE.BoxGeometry;
 
   constructor(private readonly waterLevel: number) {
     this.rippleGeo = new THREE.RingGeometry(0.24, 0.34, 12);
     this.rippleGeo.rotateX(-Math.PI / 2);
     this.dropletGeo = new THREE.OctahedronGeometry(0.11, 0);
+    this.splinterGeo = new THREE.BoxGeometry(0.32, 0.07, 0.11);
   }
 
   public spawnRipple(x: number, z: number, strong = false): void {
@@ -74,6 +76,34 @@ export class PondEffects {
         vel,
         age: 0,
         maxAge: 0.55 + Math.random() * 0.25,
+      });
+    }
+  }
+
+  public spawnSplinters(x: number, z: number, count = 10): void {
+    const colors = [PALETTE.boatWoodLight, PALETTE.boatWoodMid, PALETTE.boatWoodDark];
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.splinterGeo, mat);
+      mesh.position.set(x, this.waterLevel + 0.35, z);
+      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      const horizSpeed = 1.8 + Math.random() * 2.6;
+      const vel = new THREE.Vector3(
+        Math.cos(angle) * horizSpeed,
+        3.2 + Math.random() * 2.4,
+        Math.sin(angle) * horizSpeed
+      );
+      this.group.add(mesh);
+      this.droplets.push({
+        mesh,
+        vel,
+        age: 0,
+        maxAge: 0.75 + Math.random() * 0.35,
       });
     }
   }

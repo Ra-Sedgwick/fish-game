@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import './style.css';
 import { PALETTE } from './palette';
-import { createPondEnvironment } from './pond';
+import { createPondEnvironment, type PondObstacle } from './pond';
 import { AmbientMinnow, FISH_STAGES, PlayerFish, type SwimInput } from './fish';
+import { FishermanBoat } from './boat';
 import { PondEffects } from './effects';
 import { PelletManager } from './pellets';
 import { PondAudio } from './audio';
@@ -68,6 +69,9 @@ scene.add(pond.group);
 const playerFish = new PlayerFish();
 scene.add(playerFish.group);
 
+const boat = new FishermanBoat(pond.waterLevel);
+scene.add(boat.group);
+
 const effects = new PondEffects(pond.waterLevel);
 scene.add(effects.group);
 
@@ -101,6 +105,11 @@ hud.innerHTML = `
       </div>
       <div class="divider"></div>
       <div class="stat-block">
+        <span class="stat-label">Boats Sunk</span>
+        <span class="stat-value" id="sunk-val">0</span>
+      </div>
+      <div class="divider"></div>
+      <div class="stat-block">
         <span class="stat-label">Stage</span>
         <span class="stage-value" id="stage-val">${FISH_STAGES[0].name}</span>
       </div>
@@ -115,22 +124,39 @@ hud.innerHTML = `
   <div class="hud-bottom">
     <div class="controls-pill">
       <span><span class="kbd">WASD</span> / <span class="kbd">Arrows</span> Swim</span>
+      <span><span class="kbd">Click</span> / <span class="kbd">F</span> Attack</span>
       <span><span class="kbd">Space</span> Dash</span>
       <span><span class="kbd">Drag</span> Orbit</span>
-      <span><span class="kbd">Scroll</span> Zoom</span>
     </div>
   </div>
 `;
 app.appendChild(hud);
+
+const boatHud = document.createElement('div');
+boatHud.className = 'boat-hud';
+boatHud.innerHTML = `
+  <div class="boat-hud-header">
+    <span class="boat-title">Fisherman's Boat</span>
+    <span class="combat-tag" id="combat-tag">In Combat</span>
+  </div>
+  <div class="hp-pips" id="boat-hp-pips">
+    <div class="hp-pip filled"></div>
+    <div class="hp-pip filled"></div>
+    <div class="hp-pip filled"></div>
+  </div>
+`;
+app.appendChild(boatHud);
 
 const toast = document.createElement('div');
 toast.className = 'toast';
 app.appendChild(toast);
 
 const scoreEl = document.getElementById('score-val')!;
+const sunkEl = document.getElementById('sunk-val')!;
 const stageEl = document.getElementById('stage-val')!;
 const dashFillEl = document.getElementById('dash-fill')!;
 const soundBtn = document.getElementById('sound-btn')!;
+const boatHpPips = Array.from(document.querySelectorAll<HTMLDivElement>('#boat-hp-pips .hp-pip'));
 
 let toastTimeout: number | undefined;
 function showToast(text: string): void {
@@ -148,11 +174,19 @@ soundBtn.addEventListener('click', () => {
   soundBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
 });
 
+function refreshBoatHud(visible: boolean): void {
+  boatHud.classList.toggle('visible', visible);
+  for (let i = 0; i < boatHpPips.length; i++) {
+    boatHpPips[i].classList.toggle('filled', i < boat.hp);
+  }
+}
+
 // =============================================================================
 // 5. Input Handling
 // =============================================================================
 const keys = new Set<string>();
 let dashQueued = false;
+let attackQueued = false;
 
 window.addEventListener('keydown', (e) => {
   audio.unlock();
@@ -169,6 +203,9 @@ window.addEventListener('keydown', (e) => {
   if ((code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && !e.repeat) {
     dashQueued = true;
   }
+  if ((code === 'KeyF' || code === 'KeyE' || code === 'KeyJ') && !e.repeat) {
+    attackQueued = true;
+  }
   keys.add(code);
 });
 
@@ -176,8 +213,22 @@ window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
 });
 
-window.addEventListener('pointerdown', () => {
+// Quick click on canvas triggers basic attack (without interfering with mouse-drag orbit)
+let pointerDownPos: { x: number; y: number } | null = null;
+renderer.domElement.addEventListener('pointerdown', (e) => {
   audio.unlock();
+  if (e.button === 0) {
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!pointerDownPos || e.button !== 0) return;
+  const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  pointerDownPos = null;
+  if (dist < 6 && e.target === renderer.domElement) {
+    attackQueued = true;
+  }
 });
 
 function readInput(): SwimInput {
@@ -189,21 +240,24 @@ function readInput(): SwimInput {
     (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
 
   const dashPressed = dashQueued;
+  const attackPressed = attackQueued;
   dashQueued = false;
-  return { forward, turn, dashPressed };
+  attackQueued = false;
+  return { forward, turn, dashPressed, attackPressed };
 }
 
 // =============================================================================
-// 6. Progression & Main Loop
+// 6. Progression, Combat State & Main Loop
 // =============================================================================
 let score = 0;
+let boatsSunk = 0;
 let currentStageIndex = 0;
+let combatMemoryTimer = 0;
+let combatIntensity = 0;
 
-function onPelletCollected(x: number, z: number): void {
-  score++;
+function addScore(points: number): boolean {
+  score += points;
   scoreEl.textContent = String(score);
-  effects.spawnRipple(x, z, true);
-  effects.spawnSplash(x, z, PALETTE.pelletCore, 10);
 
   let leveledUp = false;
   for (let i = FISH_STAGES.length - 1; i >= 0; i--) {
@@ -219,6 +273,13 @@ function onPelletCollected(x: number, z: number): void {
       break;
     }
   }
+  return leveledUp;
+}
+
+function onPelletCollected(x: number, z: number): void {
+  effects.spawnRipple(x, z, true);
+  effects.spawnSplash(x, z, PALETTE.pelletCore, 10);
+  const leveledUp = addScore(1);
   audio.playCollect(leveledUp);
 }
 
@@ -229,6 +290,7 @@ window.addEventListener('resize', () => {
 });
 
 const clock = new THREE.Clock();
+const boatPosTmp = new THREE.Vector3();
 
 function animate(): void {
   requestAnimationFrame(animate);
@@ -239,18 +301,91 @@ function animate(): void {
 
   pond.update(elapsed, dt);
 
+  boat.update(dt, elapsed, pond.swimRadius, pond.obstacles, (rx, rz, strong) =>
+    effects.spawnRipple(rx, rz, strong)
+  );
+
+  // Include active patrolling boat in dynamic obstacle list so fish doesn't clip inside hull
+  const dynamicObstacles: PondObstacle[] = boat.isTargetable
+    ? [
+        ...pond.obstacles,
+        {
+          x: boat.group.position.x,
+          z: boat.group.position.z,
+          radius: boat.collisionRadius,
+        },
+      ]
+    : pond.obstacles;
+
   playerFish.update(
     dt,
     elapsed,
     input,
     pond.swimRadius,
-    pond.obstacles,
+    dynamicObstacles,
     (rx, rz, strong) => effects.spawnRipple(rx, rz, strong),
     () => {
       effects.spawnSplash(playerFish.group.position.x, playerFish.group.position.z, PALETTE.foam, 7);
       audio.playDash();
+    },
+    () => {
+      effects.spawnSplash(
+        playerFish.group.position.x,
+        playerFish.group.position.z,
+        PALETTE.attackArc,
+        6
+      );
+      audio.playAttack();
     }
   );
+
+  // Check basic attack impact against the fisherman's boat
+  if (playerFish.isAttacking && boat.isTargetable) {
+    const result = boat.tryDamage(
+      playerFish.group.position,
+      playerFish.heading,
+      playerFish.attackReach
+    );
+    if (result.hit) {
+      combatMemoryTimer = 7.5;
+      effects.spawnRipple(result.impactX, result.impactZ, true);
+      effects.spawnSplinters(result.impactX, result.impactZ, result.sunk ? 18 : 9);
+      effects.spawnSplash(result.impactX, result.impactZ, PALETTE.foam, result.sunk ? 14 : 7);
+
+      if (result.sunk) {
+        boatsSunk++;
+        sunkEl.textContent = String(boatsSunk);
+        combatMemoryTimer = 0;
+        const leveledUp = addScore(3);
+        audio.playBoatSink();
+        if (!leveledUp) {
+          showToast('Boat Sunk! +3 Pellets');
+        }
+      } else {
+        audio.playBoatHit();
+      }
+    }
+  }
+
+  // Smooth combat state drives HUD & adaptive suspense music
+  if (combatMemoryTimer > 0) {
+    combatMemoryTimer = Math.max(0, combatMemoryTimer - dt);
+  }
+  boat.getWorldPosition(boatPosTmp);
+  const distToBoat = Math.hypot(
+    playerFish.group.position.x - boatPosTmp.x,
+    playerFish.group.position.z - boatPosTmp.z
+  );
+  const inProximity = boat.isTargetable && distToBoat < 5.8;
+  const inCombat = boat.isTargetable && (inProximity || combatMemoryTimer > 0 || boat.hp < boat.maxHp);
+
+  const targetIntensity = inCombat ? 1 : 0;
+  const fadeRate = targetIntensity > combatIntensity ? 2.4 : 0.9;
+  combatIntensity = THREE.MathUtils.lerp(combatIntensity, targetIntensity, Math.min(1, dt * fadeRate));
+  audio.setCombatIntensity(combatIntensity);
+  audio.updateMusic(dt);
+
+  refreshBoatHud(inCombat);
 
   for (const m of minnows) {
     m.update(dt, elapsed, playerFish.group.position);

@@ -1,9 +1,10 @@
 # Art Reference & Visual Direction
 
 ## Primary Reference
-- **Artwork:** [Tinh Hoang — Low poly - game art](https://tinhhoang.artstation.com/projects/0mEk5)
+- **World & Style:** [Tinh Hoang — Low poly - game art](https://tinhhoang.artstation.com/projects/0mEk5)
 - **Artist:** Tinh Hoang
 - **Technique:** Hard-edged, flat-shaded low-poly diorama aesthetic with gradient color mapping across faceted geometry ("1 material & 1 texture" look translated to Three.js via vertex-color gradients + `flatShading: true`).
+- **Fisherman Character Inspiration:** [Dale Gribble](https://kingofthehill.fandom.com/wiki/Dale_Gribble) — bright orange trucker baseball cap, dark wraparound aviator sunglasses, unbuttoned maroon shirt over a white undershirt, navy jeans, glowing cigarette, and a red-and-white bow cooler on the rowboat.
 
 ## Color Palette
 | Element | Hex Values | Usage |
@@ -17,6 +18,7 @@
 | Foliage & Lily Pads | `#10D4C8` → `#5BF068`, `#1E4EC8`, `#F2E229` | Cyan-to-lime palms/pads; confetti-like cobalt, cyan, emerald & lemon leaf shards |
 | Flowers & Accents | `#D9299B`, `#A81CE0`, `#F2E229` | Magenta/violet blooms with bright yellow centers |
 | Hero Fish | `#F59E1B` → `#E07A16`, `#F5E6C8`, `#1CA8F2` | Marigold-orange koi body, cream belly, cyan/gold origami fins |
+| Fisherman & Boat | `#D9A066` → `#6B4022`, `#FF7B1C`, `#9C5A5A`, `#2B4570`, `#D93B48` | Cedar rowboat, orange trucker cap, maroon overshirt, navy jeans, red/white bow cooler |
 | Clouds | `#F7F5EE` (top), `#C4CA58` (flat underside) | Faceted icosphere clouds with warm olive-yellow bounce |
 
 ## Geometry & Lighting Rules

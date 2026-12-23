@@ -23,6 +23,7 @@ Open `http://localhost:5173` in your browser.
 | Input | Action |
 | --- | --- |
 | `W` / `A` / `S` / `D` or Arrow Keys | Swim forward, reverse, and steer |
+| `Left Click` or `F` / `E` | Basic lunge attack (ram & sink the fisherman's boat) |
 | `Space` or `Shift` | Dash burst with wake ripples & splash |
 | Left-Click + Drag | Orbit camera around the pond |
 | Mouse Wheel | Zoom camera in / out |
@@ -38,10 +39,11 @@ Open `http://localhost:5173` in your browser.
     ├── main.ts        # Scene setup, lighting, HUD, input, progression & main loop
     ├── palette.ts     # Centralized color tokens & vertex-color gradient helpers
     ├── pond.ts        # Octagonal diorama pond, banks, trees, rocks, lily pads, water & clouds
-    ├── fish.ts        # Player koi geometry, swimming physics, stages & companion minnows
+    ├── fish.ts        # Player koi geometry, swimming, lunge attack, stages & companion minnows
+    ├── boat.ts        # Dale-inspired fisherman in rowboat, patrol, damage states & sinking
     ├── pellets.ts     # Collectible golden pellets & safe-location spawner
-    ├── effects.ts     # Expanding water ripple rings & low-poly splash particles
+    ├── effects.ts     # Expanding water ripples, splash droplets & wood splinter particles
     ├── camera.ts      # Third-person follow + mouse-drag orbit & zoom controller
-    ├── audio.ts       # Procedural Web Audio pentatonic chimes & dash sounds
+    ├── audio.ts       # Adaptive lo-fi ambient/suspense Web Audio music & organic pond SFX
     └── style.css      # Diorama HUD styling
 ```

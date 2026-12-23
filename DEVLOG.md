@@ -3,16 +3,17 @@
 ## Current State & Next Up
 
 ### Current State
-* **Status:** Playable v1 prototype complete and visually verified.
+* **Status:** Pass 2 playable & visually verified (fisherman's boat enemy, basic fish lunge attack, sinking sequence, and adaptive suspense combat music).
 * **What Works:**
   * Octagonal low-poly diorama pond matching Tinh Hoang's flat-shaded gradient aesthetic ([ART_REFERENCE.md](./ART_REFERENCE.md)).
   * Animated translucent turquoise water surface, warm sandy pond bed, exposed boulders with foam rings & moss caps, tiered mint-emerald grass banks, segmented palms, confetti-leaf trees, bobbing lily pads with lotus blooms, drifting flat-bottomed clouds, and ambient floating leaf shards.
-  * Articulated marigold-orange player koi with smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, dash burst with cooldown, and 5 growth stages (*Pond Fry* → *Pond Sovereign*).
-  * 4 ambient cyan-to-lime companion minnows that gently veer away from the player.
-  * Respawning golden pellets with score counter, splash particles, expanding surface ripple rings, and procedural Web Audio pentatonic chimes.
-  * Third-person follow camera with drag-to-orbit and scroll-to-zoom.
+  * Articulated marigold-orange player koi with smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, dash burst with cooldown, **basic lunge attack** (`Left Click` or `F` / `E`) with cyan shockwave arc, and 5 growth stages (*Pond Fry* → *Pond Sovereign*).
+  * **Non-aggressive Fisherman in a Boat** (`src/boat.ts`): wooden rowboat with red-and-white bow cooler, oars, and a Dale Gribble-inspired fisherman (orange trucker cap with visor & front patch, dark aviator sunglasses, unbuttoned maroon shirt over white undershirt, navy jeans, glowing cigarette, fishing rod & bobber), peaceful oval patrol, 3-HP damage tilting & hit flash, wood-splinter bursts, dramatic sinking with floating orange cap (`+3` bonus pellets & `Boats Sunk` counter), and respawn timer.
+  * **Adaptive Lo-Fi Ambient Web Audio Music** (`src/audio.ts`): slow, detuned Rhodes-style major-9th/7th chords with warm tape-filter rolloff, subtle vinyl/water noise bed, and hazy feedback delay that smoothly crossfades into brooding low-passed Phrygian/minor drones, muffled underwater heartbeat pulses, and sparse dark echoes during boat combat, plus organic filtered water/wood SFX.
+  * 4 ambient cyan-to-lime companion minnows, respawning golden pellets, ripple/splash/splinter VFX, and third-person follow/orbit camera.
 
 ### Next Up / Backlog Ideas
+* [ ] Give the fisherman defensive/offensive reactions (casting bobber hooks to dodge or netting attacks).
 * [ ] Leaping out of the water (arcing jump on dash or dedicated jump key with splashdown).
 * [ ] Underwater diving / depth control (`Q`/`E` or vertical pitch) with underwater bubbles and caustics.
 * [ ] Skimming dragonflies or surface bugs to chase and leap for bonus points.
@@ -23,6 +24,15 @@
 ---
 
 ## Milestones
+
+### 2026-12-23 — Pass 2: Dale-Inspired Fisherman Boat, Lunge Attack & Lo-Fi Ambient Music
+* **Built:**
+  * Added `src/boat.ts` (`FishermanBoat`): low-poly wooden rowboat with red-and-white bow cooler, oars, foam ring, and a Dale Gribble-inspired fisherman (orange Mack-style trucker cap, dark aviator sunglasses, unbuttoned maroon shirt over white undershirt, navy jeans, glowing cigarette, fishing rod & bobber), peaceful patrol steering, 3-HP progressive tilt/damage states, hit flash, recoil, dramatic sinking animation with floating orange trucker cap, and 6-second respawn.
+  * Added basic lunge attack to `src/fish.ts` (`Left Click` without drag or `F` / `E`), with forward speed burst, cyan shockwave arc, and `spawnSplinters()` wooden debris VFX in `src/effects.ts`.
+  * Upgraded `src/audio.ts` to an adaptive lo-fi ambient Web Audio soundtrack: slow detuned Rhodes major-9th/7th chords through a warm low-pass tape filter, subtle pink-noise ambient bed, and hazy feedback delay that crossfade smoothly into dark Phrygian/minor drones and muffled underwater heartbeat pulses in combat, paired with organic water-whoosh and wood-thud SFX.
+  * Added `Boats Sunk` stat and contextual `Fisherman's Boat` 3-pip combat HUD bar.
+* **Bugs Caught in Live Verification:**
+  * Repositioned `.boat-hud` from top-center to bottom-center above the controls pill (`bottom: 74px`) so it never overlaps the top-left stats card on narrower viewports.
 
 ### 2026-12-23 — Pass 1: Playable Low-Poly Pond Prototype (`f70d804`)
 * **Built:** Scaffolded Vite + TypeScript + Three.js (`three@0.174`, `vite@6`, `typescript@5.8`) and implemented the full procedural low-poly pond, player koi, ambient minnows, ripple/splash VFX, collectible pellet growth loop, follow/orbit camera, Web Audio synth, and HUD.
