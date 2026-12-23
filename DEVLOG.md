@@ -38,6 +38,10 @@
   * **Generic Enemy & Level Lifecycles (`src/entities/`, `src/world/`):** Introduced the `Enemy` interface (`enemy.ts`), multi-enemy `EnemyManager` (`enemyManager.ts`), data-driven `PondEnvironment` (`world/pond.ts`), and `LevelManager` (`world/levelManager.ts`) with clean `.dispose()` GPU cleanup across all entities, shared gummy worm assets (`worms.ts`), and zero-allocation `PondCameraController` (`camera.ts`).
   * **Game State Machine & Modular UI (`src/game/`, `src/ui/`):** Slimmed `src/main.ts` to a 7-line bootstrapper, moved orchestration and explicit `GameMode` transitions (`menu | playing | paused | shop | dead`) into `GameApp` (`game/gameApp.ts`), and split DOM panels into `hud.ts`, `shopModal.ts`, `respawnModal.ts`, and `debugMenu.ts`.
 * **Verified:** Passed strict `tsc --noEmit && vite build` (34 modules, zero errors) and completed live end-to-end browser verification across Debug controls, Catfish progression, shared `PortraitRenderer` shop opening/reopening, Iron Jaws purchase, and 2-hit boat sinking with Gummy Worm drops.
+* **Post-Refactor Polish:**
+  * Swept Catfish main whiskers and chin barbels cleanly backward (`-Z`) with quaternion-aligned segments and backward swimming trail (`src/assets/fishModels.ts`, `src/entities/fish.ts`).
+  * Reshaped Iron Jaws into a lean, angular 6-facet forged-iron fur-trap curve with interlocking serrated sawtooth spikes and side hinge brackets across player fish, trophy screen, counter display, and shop icon (`src/assets/fishModels.ts`, `src/assets/squidModel.ts`, `src/data/upgradeCatalog.ts`).
+  * Suspended enemy attacks, combat HUD/music, and boat hull nudging while the shop modal is open (while keeping background pond/boat/portrait animations alive) plus added a `0.9s` post-shop grace window (`src/game/gameApp.ts`).
 
 ### 2026-12-23 — Pass 5: Gummy Worms Currency & Chef Tako's Sushi Stall
 * **Built:**

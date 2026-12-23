@@ -402,8 +402,8 @@ export class PlayerFish {
       this.activeRig.rightFinPivot.rotation.y = -finFlutter;
 
       for (const b of this.activeRig.barbels) {
-        const sweepBack = -b.side * Math.min(0.45, speedRatio * 0.25);
-        const turnSweep = -input.turn * 0.24;
+        const sweepBack = b.side * Math.min(0.42, speedRatio * 0.26);
+        const turnSweep = -input.turn * 0.22;
         const wiggle = Math.sin(this.swimPhase * 0.75 + b.side) * b.amp * (0.5 + speedRatio * 0.5);
         b.pivot.rotation.y = b.baseYaw + sweepBack + turnSweep + wiggle;
         b.pivot.rotation.z = Math.cos(this.swimPhase * 0.6 + b.side) * 0.08;

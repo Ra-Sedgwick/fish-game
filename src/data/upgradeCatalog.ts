@@ -59,10 +59,10 @@ export const UPGRADE_CATALOG: readonly UpgradeDefinition[] = [
     toastOnBuy: 'Equipped Iron Jaws! (2× Bite Damage)',
     iconSvg: `
       <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
-        <path d="M5 15C5 8.5 10.2 5.5 17 5.5C23.8 5.5 29 8.5 29 15H25L22.5 12L20 15.5L17 12L14 15.5L11.5 12L9 15H5Z" fill="#e2ecf5"/>
-        <path d="M5 19C5 25.5 10.2 28.5 17 28.5C23.8 28.5 29 25.5 29 19H25L22.5 22L20 18.5L17 22L14 18.5L11.5 22L9 19H5Z" fill="#90a3b2"/>
-        <path d="M5.5 13.5C6.8 8.8 11.2 6.2 17 6.2C22.8 6.2 27.2 8.8 28.5 13.5" stroke="#465463" stroke-width="2.4" stroke-linecap="round"/>
-        <path d="M5.5 20.5C6.8 25.2 11.2 27.8 17 27.8C22.8 27.8 27.2 25.2 28.5 20.5" stroke="#465463" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M5 14L8 8L17 6L26 8L29 14H25.5L23 10.5L20 15L17 10.5L14 15L11 10.5L8.5 14H5Z" fill="#e2ecf5"/>
+        <path d="M5 20L8 26L17 28L26 26L29 20H25.5L23 23.5L20 19L17 23.5L14 19L11 23.5L8.5 20H5Z" fill="#90a3b2"/>
+        <path d="M5 13.5L8 7.5L17 5.5L26 7.5L29 13.5" stroke="#465463" stroke-width="2.2" stroke-linejoin="miter"/>
+        <path d="M5 20.5L8 26.5L17 28.5L26 26.5L29 20.5" stroke="#465463" stroke-width="2.2" stroke-linejoin="miter"/>
       </svg>
     `,
   },

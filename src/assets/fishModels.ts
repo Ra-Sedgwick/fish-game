@@ -24,8 +24,8 @@ export interface IronJawsRig {
 }
 
 /**
- * Builds a smooth, rounded low-poly U-arch (horseshoe) steel jaw plate with beveled
- * corners so Iron Jaws hug the curved contour of the fish snout instead of looking boxy.
+ * Builds an angular, faceted low-poly steel U-arch (fur-trap style) jaw rim that
+ * curves around the mouth contour with crisp flat forged-iron edges instead of puffy rounded lips.
  */
 export function createRoundedJawArchGeometry(
   outerRx: number,
@@ -34,8 +34,9 @@ export function createRoundedJawArchGeometry(
   thickness: number
 ): THREE.BufferGeometry {
   const innerRx = Math.max(0.03, outerRx - rimWidth);
-  const innerRz = Math.max(0.03, outerRz - rimWidth * 0.92);
-  const steps = 10;
+  const innerRz = Math.max(0.03, outerRz - rimWidth * 0.9);
+  // 6 angular facets give a crisp forged-iron trap curve with sharp corner breaks
+  const steps = 6;
 
   const shape = new THREE.Shape();
   for (let i = 0; i <= steps; i++) {
@@ -53,14 +54,10 @@ export function createRoundedJawArchGeometry(
   }
   shape.closePath();
 
-  const bevel = Math.min(0.022, thickness * 0.34);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: Math.max(0.015, thickness - bevel * 2),
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 1,
-    curveSegments: 8,
+    depth: Math.max(0.02, thickness),
+    bevelEnabled: false,
+    curveSegments: 1,
   });
   geo.rotateX(Math.PI / 2);
   geo.center();
@@ -285,42 +282,52 @@ function buildCatfishRig(flashMaterials?: THREE.MeshStandardMaterial[]): FishMod
     root.add(eye);
   }
 
-  // Articulated catfish barbels (2 long sweeping + 4 chin whiskers)
+  // Articulated catfish barbels swept cleanly backward (-Z) from the broad snout
   const whiskerMat = createLowPolyMaterial({ color: PALETTE.catfishWhisker, roughness: 0.5 });
   flashMaterials?.push(whiskerMat);
+  const upAxis = new THREE.Vector3(0, 1, 0);
 
   for (const side of [-1, 1]) {
     const mainPivot = new THREE.Group();
-    mainPivot.position.set(side * 0.32, 0.0, 0.66);
+    mainPivot.position.set(side * 0.31, -0.01, 0.64);
 
-    const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, 0.56, 4), whiskerMat);
-    seg1.rotation.z = -side * Math.PI * 0.46;
-    seg1.rotation.y = -side * 0.42;
-    seg1.position.set(side * 0.24, -0.02, -0.08);
+    // Segment 1: extends outward and cleanly backward (-Z)
+    const len1 = 0.56;
+    const dir1 = new THREE.Vector3(side * 0.82, -0.05, -0.57).normalize();
+    const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, len1, 4), whiskerMat);
+    seg1.quaternion.setFromUnitVectors(upAxis, dir1);
+    seg1.position.copy(dir1).multiplyScalar(len1 * 0.5);
     mainPivot.add(seg1);
 
-    const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 0.48, 4), whiskerMat);
-    seg2.rotation.z = -side * Math.PI * 0.48;
-    seg2.rotation.y = -side * 0.85;
-    seg2.position.set(side * 0.56, -0.05, -0.32);
+    // Segment 2: continues seamlessly from seg1 tip, curving further back along the flank
+    const len2 = 0.5;
+    const dir2 = new THREE.Vector3(side * 0.54, -0.07, -0.84).normalize();
+    const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.022, len2, 4), whiskerMat);
+    seg2.quaternion.setFromUnitVectors(upAxis, dir2);
+    seg2.position
+      .copy(dir1)
+      .multiplyScalar(len1)
+      .addScaledVector(dir2, len2 * 0.5);
     mainPivot.add(seg2);
 
     root.add(mainPivot);
-    barbels.push({ pivot: mainPivot, side, baseYaw: 0, amp: 0.2 });
+    barbels.push({ pivot: mainPivot, side, baseYaw: 0, amp: 0.18 });
 
+    // Two shorter chin barbels per side angled downward & backward
     for (let b = 0; b < 2; b++) {
       const chinPivot = new THREE.Group();
-      chinPivot.position.set(side * (0.12 + b * 0.11), -0.1, 0.66 - b * 0.05);
+      chinPivot.position.set(side * (0.12 + b * 0.11), -0.09, 0.62 - b * 0.05);
+      const chinLen = 0.32 + b * 0.08;
+      const chinDir = new THREE.Vector3(side * (0.46 + b * 0.16), -0.44, -0.76).normalize();
       const chinBarbel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.012, 0.02, 0.32 + b * 0.08, 4),
+        new THREE.CylinderGeometry(0.011, 0.02, chinLen, 4),
         whiskerMat
       );
-      chinBarbel.rotation.z = -side * 1.05;
-      chinBarbel.rotation.x = 0.45;
-      chinBarbel.position.set(side * 0.12, -0.07, -0.04);
+      chinBarbel.quaternion.setFromUnitVectors(upAxis, chinDir);
+      chinBarbel.position.copy(chinDir).multiplyScalar(chinLen * 0.5);
       chinPivot.add(chinBarbel);
       root.add(chinPivot);
-      barbels.push({ pivot: chinPivot, side, baseYaw: 0, amp: 0.14 });
+      barbels.push({ pivot: chinPivot, side, baseYaw: 0, amp: 0.12 });
     }
   }
 
@@ -412,7 +419,7 @@ function buildCatfishRig(flashMaterials?: THREE.MeshStandardMaterial[]): FishMod
 }
 
 /**
- * Single source of truth for the articulated rounded Iron Jaws equipment upgrade,
+ * Single source of truth for the articulated angular fur-trap Iron Jaws upgrade,
  * shared by PlayerFish and TrophyCatchScene.
  */
 export function buildIronJawsRig(
@@ -424,74 +431,85 @@ export function buildIronJawsRig(
 
   const steelMat = createLowPolyMaterial({
     color: PALETTE.ironLight,
-    roughness: 0.22,
-    metalness: 0.78,
+    roughness: 0.2,
+    metalness: 0.82,
   });
   const plateMat = createLowPolyMaterial({
     vertexColors: true,
-    roughness: 0.32,
-    metalness: 0.68,
+    roughness: 0.34,
+    metalness: 0.72,
   });
   const boltMat = createLowPolyMaterial({
     color: PALETTE.ironDark,
-    roughness: 0.4,
-    metalness: 0.65,
+    roughness: 0.42,
+    metalness: 0.68,
   });
   flashMaterials?.push(steelMat, plateMat);
 
+  // Mechanical fur-trap spring hinge brackets on the sides
   for (const side of [-1, 1]) {
-    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.08, 8), boltMat);
-    hinge.rotation.z = Math.PI / 2;
-    hinge.position.set(side * 0.24, 0, 0.02);
-    root.add(hinge);
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.14), boltMat);
+    bracket.position.set(side * 0.24, 0, 0.01);
+    root.add(bracket);
+
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.11, 6), steelMat);
+    pin.rotation.z = Math.PI / 2;
+    pin.position.set(side * 0.26, 0, 0.01);
+    root.add(pin);
   }
 
-  // Upper rounded horseshoe jaw plate + curved fangs
-  upperJawPivot.position.set(0, 0.04, 0);
+  // Upper angular steel fur-trap arch + 7 serrated sawtooth spikes
+  upperJawPivot.position.set(0, 0.032, 0);
   const upperPlateGeo = applyVertexGradient(
-    createRoundedJawArchGeometry(0.25, 0.36, 0.11, 0.085),
+    createRoundedJawArchGeometry(0.255, 0.36, 0.068, 0.046),
     PALETTE.ironDark,
     PALETTE.ironMid,
     'y',
     0.03
   );
   const upperPlate = new THREE.Mesh(upperPlateGeo, plateMat);
-  upperPlate.position.set(0, 0.045, 0);
+  upperPlate.position.set(0, 0.025, 0);
   upperPlate.castShadow = true;
   upperJawPivot.add(upperPlate);
 
-  const upperToothAngles = [-1.08, -0.54, 0, 0.54, 1.08];
+  const upperToothAngles = [-1.22, -0.82, -0.41, 0, 0.41, 0.82, 1.22];
   for (let i = 0; i < upperToothAngles.length; i++) {
     const a = upperToothAngles[i];
-    const h = i === 1 || i === 3 ? 0.17 : i === 2 ? 0.15 : 0.135;
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.042, h, 5), steelMat);
+    const h = i % 2 === 1 ? 0.16 : 0.135;
+    const toothGeo = new THREE.ConeGeometry(0.042, h, 3);
+    toothGeo.scale(0.82, 1, 1.15);
+    const tooth = new THREE.Mesh(toothGeo, steelMat);
     tooth.rotation.x = Math.PI;
-    tooth.position.set(Math.sin(a) * 0.21, -h * 0.28, Math.cos(a) * 0.31);
+    tooth.rotation.y = a;
+    tooth.position.set(Math.sin(a) * 0.22, -h * 0.36, Math.cos(a) * 0.32);
     tooth.castShadow = true;
     upperJawPivot.add(tooth);
   }
   root.add(upperJawPivot);
 
-  // Lower rounded horseshoe jaw plate + curved fangs
-  lowerJawPivot.position.set(0, -0.05, 0);
+  // Lower angular steel fur-trap arch + 6 interlocking serrated sawtooth spikes
+  lowerJawPivot.position.set(0, -0.036, 0);
   const lowerPlateGeo = applyVertexGradient(
-    createRoundedJawArchGeometry(0.235, 0.33, 0.1, 0.08),
+    createRoundedJawArchGeometry(0.245, 0.34, 0.064, 0.044),
     PALETTE.ironDark,
     PALETTE.ironMid,
     'y',
     0.03
   );
   const lowerPlate = new THREE.Mesh(lowerPlateGeo, plateMat);
-  lowerPlate.position.set(0, -0.042, 0);
+  lowerPlate.position.set(0, -0.024, 0);
   lowerPlate.castShadow = true;
   lowerJawPivot.add(lowerPlate);
 
-  const lowerToothAngles = [-0.88, -0.32, 0.32, 0.88];
+  const lowerToothAngles = [-1.02, -0.61, -0.2, 0.2, 0.61, 1.02];
   for (let i = 0; i < lowerToothAngles.length; i++) {
     const a = lowerToothAngles[i];
-    const h = i === 1 || i === 2 ? 0.155 : 0.135;
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.039, h, 5), steelMat);
-    tooth.position.set(Math.sin(a) * 0.195, h * 0.28, Math.cos(a) * 0.285);
+    const h = i === 2 || i === 3 ? 0.15 : 0.135;
+    const toothGeo = new THREE.ConeGeometry(0.04, h, 3);
+    toothGeo.scale(0.82, 1, 1.15);
+    const tooth = new THREE.Mesh(toothGeo, steelMat);
+    tooth.rotation.y = a;
+    tooth.position.set(Math.sin(a) * 0.21, h * 0.36, Math.cos(a) * 0.3);
     tooth.castShadow = true;
     lowerJawPivot.add(tooth);
   }

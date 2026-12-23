@@ -46,6 +46,7 @@ export class GameApp {
 
   private dashQueued = false;
   private attackQueued = false;
+  private postShopGraceTimer = 0;
   private pointerDownPos: { x: number; y: number } | null = null;
 
   constructor(mountRoot: HTMLElement) {
@@ -168,6 +169,7 @@ export class GameApp {
 
     if (prevMode === 'shop') {
       this.shopModal.hide();
+      this.postShopGraceTimer = 0.9;
     }
     if (prevMode === 'dead') {
       this.respawnModal.hide();
@@ -448,6 +450,11 @@ export class GameApp {
     const level = this.levelManager.active;
     const input = this.readSwimInput();
     const isPlaying = this.state.mode === 'playing';
+    const isShopping = this.state.mode === 'shop';
+    if (isPlaying && this.postShopGraceTimer > 0) {
+      this.postShopGraceTimer = Math.max(0, this.postShopGraceTimer - dt);
+    }
+    const combatActive = isPlaying && this.postShopGraceTimer <= 0;
 
     level.pond.update(elapsed, dt);
 
@@ -457,25 +464,24 @@ export class GameApp {
       this.playerFish.group.position,
       this.playerFish.isAlive
     );
-    if (!this.state.nearShop && this.state.mode === 'shop') {
-      this.closeShop();
-    }
     this.hud.setShopPromptVisible(this.state.nearShop && isPlaying && this.playerFish.isAlive);
 
-    // Update all level enemies via EnemyManager
+    // Update all level enemies (background patrol/animations continue, but attacks suspend while shopping)
     level.enemies.update({
       dt,
       time: elapsed,
       swimRadius: level.pond.swimRadius,
       obstacles: level.staticObstacles,
       playerPos: this.playerFish.group.position,
-      playerTargetable: this.playerFish.isAlive && isPlaying,
+      playerTargetable: this.playerFish.isAlive && combatActive,
       onRipple: (rx, rz, strong) => level.effects.spawnRipple(rx, rz, strong),
       onWindupStart: () => {
+        if (!combatActive) return;
         this.state.combatMemoryTimer = Math.max(this.state.combatMemoryTimer, 4.5);
         this.audio.playFishermanCast();
       },
       onStrike: (strike) => {
+        if (!combatActive) return;
         level.effects.spawnSplash(strike.x, strike.z, PALETTE.dangerTelegraph, 9);
         level.effects.spawnSplash(strike.x, strike.z, PALETTE.foam, 6);
         this.audio.playFishermanSplash();
@@ -484,7 +490,7 @@ export class GameApp {
           this.playerFish.group.position.x - strike.x,
           this.playerFish.group.position.z - strike.z
         );
-        if (this.playerFish.isAlive && isPlaying && distToStrike <= strike.radius + 0.35) {
+        if (this.playerFish.isAlive && combatActive && distToStrike <= strike.radius + 0.35) {
           const res = this.playerFish.takeDamage(strike.damage, strike.x, strike.z);
           if (res.damaged) {
             this.state.combatMemoryTimer = 7.5;
@@ -511,12 +517,14 @@ export class GameApp {
       },
     });
 
-    // Rebuild dynamic obstacle buffer with zero array allocations
+    // Rebuild dynamic obstacle buffer (while shopping, omit enemy hulls so passing boats don't shove player)
     this.dynamicObstacles.length = 0;
     for (const obs of level.staticObstacles) {
       this.dynamicObstacles.push(obs);
     }
-    level.enemies.collectObstacles(this.dynamicObstacles);
+    if (!isShopping) {
+      level.enemies.collectObstacles(this.dynamicObstacles);
+    }
 
     this.playerFish.update(
       dt,
@@ -545,8 +553,8 @@ export class GameApp {
       }
     );
 
-    // Check player lunge/bite against all active enemies
-    if (this.playerFish.isAlive && this.playerFish.isAttacking) {
+    // Check player lunge/bite against all active enemies (suspended while shopping)
+    if (isPlaying && this.playerFish.isAlive && this.playerFish.isAttacking) {
       const hits = level.enemies.tryPlayerAttack(
         this.playerFish.group.position,
         this.playerFish.heading,
@@ -584,13 +592,14 @@ export class GameApp {
       }
     }
 
-    // Combat state drives contextual enemy HUD & adaptive suspense soundtrack
-    if (this.state.combatMemoryTimer > 0) {
+    // Combat state drives contextual enemy HUD & adaptive suspense soundtrack (suspended in shop)
+    if (isPlaying && this.state.combatMemoryTimer > 0) {
       this.state.combatMemoryTimer = Math.max(0, this.state.combatMemoryTimer - dt);
     }
     const closest = level.enemies.findClosestTargetable(this.playerFish.group.position);
-    const inProximity = this.playerFish.isAlive && closest !== null && closest.distance < 5.8;
+    const inProximity = isPlaying && this.playerFish.isAlive && closest !== null && closest.distance < 5.8;
     const inCombat =
+      isPlaying &&
       this.playerFish.isAlive &&
       closest !== null &&
       (inProximity ||

@@ -64,17 +64,18 @@ export function buildCounterJawsDisplay(): THREE.Group {
     metalness: 0.62,
   });
 
-  const archGeo = createRoundedJawArchGeometry(0.155, 0.215, 0.068, 0.052);
+  const archGeo = createRoundedJawArchGeometry(0.155, 0.215, 0.044, 0.032);
   for (const sign of [-1, 1]) {
     const arch = new THREE.Mesh(archGeo, darkIronMat);
-    arch.position.y = sign * 0.056;
+    arch.position.y = sign * 0.044;
     arch.rotation.x = sign * -0.18;
     displayJaws.add(arch);
 
-    for (const a of [-0.82, 0, 0.82]) {
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.031, 0.09, 5), ironMat);
-      tooth.position.set(Math.sin(a) * 0.128, sign * 0.015, Math.cos(a) * 0.185);
+    for (const a of [-1.05, -0.52, 0, 0.52, 1.05]) {
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.09, 3), ironMat);
+      tooth.position.set(Math.sin(a) * 0.132, sign * 0.012, Math.cos(a) * 0.188);
       tooth.rotation.x = sign > 0 ? Math.PI : 0;
+      tooth.rotation.y = a;
       displayJaws.add(tooth);
     }
   }
