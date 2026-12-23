@@ -11,11 +11,13 @@
 export class PondAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
   private musicBus: GainNode | null = null;
   private delayIn: GainNode | null = null;
   private calmGain: GainNode | null = null;
   private combatGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private brightNoiseBuffer: AudioBuffer | null = null;
 
   private muted = false;
   private noteIndex = 0;
@@ -61,8 +63,22 @@ export class PondAudio {
         this.ctx = new AudioCtor();
 
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.muted ? 0 : 0.9;
-        this.masterGain.connect(this.ctx.destination);
+        this.masterGain.gain.value = this.muted ? 0 : 0.95;
+
+        // Gentle master limiter so punchy combat SFX stay crisp and never clip
+        const limiter = this.ctx.createDynamicsCompressor();
+        limiter.threshold.value = -8;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 4;
+        limiter.attack.value = 0.004;
+        limiter.release.value = 0.14;
+        this.masterGain.connect(limiter);
+        limiter.connect(this.ctx.destination);
+
+        // Dedicated dry SFX bus sits cleanly above the warm lo-fi music bed
+        this.sfxBus = this.ctx.createGain();
+        this.sfxBus.gain.value = 1.05;
+        this.sfxBus.connect(this.masterGain);
 
         // Warm lo-fi tape bus (gentle low-pass warmth roll-off)
         const tapeFilter = this.ctx.createBiquadFilter();
@@ -72,12 +88,12 @@ export class PondAudio {
         tapeFilter.connect(this.masterGain);
 
         this.musicBus = this.ctx.createGain();
-        this.musicBus.gain.value = 0.85;
+        this.musicBus.gain.value = 0.62;
         this.musicBus.connect(tapeFilter);
 
         // Hazy lo-fi feedback delay loop (warm smeared echoes)
         this.delayIn = this.ctx.createGain();
-        this.delayIn.gain.value = 0.36;
+        this.delayIn.gain.value = 0.34;
         const delayNode = this.ctx.createDelay(1.0);
         delayNode.delayTime.value = 0.42;
         const delayFilter = this.ctx.createBiquadFilter();
@@ -102,8 +118,9 @@ export class PondAudio {
         this.combatGain.connect(this.musicBus);
         this.combatGain.connect(this.delayIn);
 
-        // Build reusable warm noise buffer & start subtle ambient vinyl/water bed
+        // Build reusable warm pink noise (ambient bed) + bright noise (splashes/cracks/whips)
         this.noiseBuffer = this.createNoiseBuffer(this.ctx, 3.0);
+        this.brightNoiseBuffer = this.createBrightNoiseBuffer(this.ctx, 1.5);
         this.startAmbientTapeBed(this.ctx, tapeFilter);
 
         this.musicStarted = true;
@@ -128,6 +145,16 @@ export class PondAudio {
       b1 = 0.985 * b1 + white * 0.032;
       b2 = 0.95 * b2 + white * 0.048;
       data[i] = (b0 + b1 + b2 + white * 0.02) * 0.55;
+    }
+    return buffer;
+  }
+
+  private createBrightNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
     }
     return buffer;
   }
@@ -159,7 +186,7 @@ export class PondAudio {
   public toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.9, this.ctx.currentTime, 0.08);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.95, this.ctx.currentTime, 0.08);
     }
     return this.muted;
   }
@@ -254,128 +281,106 @@ export class PondAudio {
   }
 
   public playCollect(leveledUp = false): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     const freq = this.collectScale[this.noteIndex % this.collectScale.length];
     this.noteIndex++;
 
-    const dest = this.delayIn ?? this.masterGain;
-    this.playLoFiKey(freq, now, 0.65, 0.095, dest, 1400);
+    this.playDryAndWetKey(freq, now, 0.55, 0.16, 1800);
     if (leveledUp) {
-      this.playLoFiKey(freq * 1.25, now + 0.12, 0.8, 0.09, dest, 1400);
-      this.playLoFiKey(freq * 1.5, now + 0.24, 1.1, 0.1, dest, 1400);
+      this.playDryAndWetKey(freq * 1.25, now + 0.11, 0.7, 0.16, 1900);
+      this.playDryAndWetKey(freq * 1.5, now + 0.22, 1.0, 0.18, 2100);
     }
   }
 
   public playDash(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    this.playWaterWhoosh(now, 0.24, 480, 0.08);
+    this.playWaterWhoosh(now, 0.26, 950, 0.24, true);
+    this.playPitchSweep(now, 0.16, 180, 360, 'sine', 0.14);
   }
 
   public playAttack(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    this.playWaterWhoosh(now, 0.19, 680, 0.11);
+    // Crisp tail-whip hydro slash + snappy forward lunge pop
+    this.playWaterWhoosh(now, 0.2, 1650, 0.32, true);
+    this.playPitchSweep(now, 0.13, 240, 560, 'triangle', 0.22);
   }
 
   public playBoatHit(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
 
-    // Warm hollow wooden hull thud
-    const thud = this.ctx.createOscillator();
-    const thudGain = this.ctx.createGain();
-    thud.type = 'sine';
-    thud.frequency.setValueAtTime(145, now);
-    thud.frequency.exponentialRampToValueAtTime(52, now + 0.18);
-    thudGain.gain.setValueAtTime(0.22, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-    thud.connect(thudGain);
-    thudGain.connect(this.masterGain);
-    thud.start(now);
-    thud.stop(now + 0.23);
-
-    // Filtered woody splinter crunch (organic noise burst, not arcade beep)
-    this.playWaterWhoosh(now, 0.14, 920, 0.12);
+    // Punchy hollow wooden hull thud
+    this.playPitchSweep(now, 0.2, 195, 62, 'sine', 0.46);
+    // Mid-frequency woody knock resonance so it cuts right through combat drones
+    this.playPitchSweep(now, 0.09, 540, 220, 'triangle', 0.3);
+    // Crisp splintering wood crunch burst
+    this.playWaterWhoosh(now, 0.15, 2200, 0.36, true);
   }
 
   public playBoatSink(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
 
-    // Deep warm splashdown + sub-drop
-    this.playWaterWhoosh(now, 0.65, 360, 0.18);
-    const sub = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    sub.type = 'sine';
-    sub.frequency.setValueAtTime(110, now);
-    sub.frequency.exponentialRampToValueAtTime(38, now + 0.7);
-    subGain.gain.setValueAtTime(0.2, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
-    sub.connect(subGain);
-    subGain.connect(this.masterGain);
-    sub.start(now);
-    sub.stop(now + 0.78);
+    // Heavy wooden crack + dramatic splashdown + deep sub-drop
+    this.playWaterWhoosh(now, 0.22, 2100, 0.38, true);
+    this.playWaterWhoosh(now + 0.05, 0.72, 820, 0.44, true);
+    this.playPitchSweep(now, 0.72, 130, 38, 'sine', 0.42);
 
-    // Warm resolving lo-fi chord swell
-    const dest = this.delayIn ?? this.masterGain;
-    this.playLoFiKey(392.0, now + 0.18, 1.3, 0.085, dest, 1100);
-    this.playLoFiKey(493.88, now + 0.3, 1.4, 0.085, dest, 1100);
-    this.playLoFiKey(587.33, now + 0.42, 1.6, 0.095, dest, 1100);
+    // Clear triumphant lo-fi chord swell (dry + echo tail)
+    this.playDryAndWetKey(392.0, now + 0.16, 1.15, 0.17, 1600);
+    this.playDryAndWetKey(493.88, now + 0.28, 1.25, 0.17, 1600);
+    this.playDryAndWetKey(587.33, now + 0.4, 1.5, 0.2, 1800);
   }
 
   public playFishermanCast(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    // Soft fishing rod whip / reel telegraph
-    this.playWaterWhoosh(now, 0.16, 1150, 0.075);
+
+    // 1. Crisp fishing-reel ratchet clicks (instant unmistakable wind-up cue)
+    for (let i = 0; i < 4; i++) {
+      const clickTime = now + i * 0.065;
+      this.playPitchSweep(clickTime, 0.032, 1250 + i * 160, 720 + i * 90, 'triangle', 0.22);
+    }
+
+    // 2. Rising rod backswing whip swoosh
+    this.playWaterWhoosh(now + 0.1, 0.32, 2300, 0.3, true);
+
+    // 3. Subtle rising tension cue tone right before the slam
+    this.playPitchSweep(now + 0.2, 0.38, 420, 740, 'sine', 0.16);
   }
 
   public playFishermanSplash(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    // Heavy lure/bobber plunk into the water
-    this.playWaterWhoosh(now, 0.24, 520, 0.13);
-    const plop = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    plop.type = 'sine';
-    plop.frequency.setValueAtTime(190, now);
-    plop.frequency.exponentialRampToValueAtTime(78, now + 0.14);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    plop.connect(gain);
-    gain.connect(this.masterGain);
-    plop.start(now);
-    plop.stop(now + 0.18);
+
+    // Snappy whip crack into heavy lure water splashdown
+    this.playWaterWhoosh(now, 0.32, 1450, 0.42, true);
+    this.playPitchSweep(now, 0.18, 340, 82, 'sine', 0.36);
+    this.playPitchSweep(now + 0.02, 0.1, 780, 290, 'triangle', 0.22);
   }
 
   public playPlayerHit(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    // Muffled underwater impact thump
-    const thump = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    thump.type = 'triangle';
-    thump.frequency.setValueAtTime(150, now);
-    thump.frequency.exponentialRampToValueAtTime(48, now + 0.22);
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-    thump.connect(gain);
-    gain.connect(this.masterGain);
-    thump.start(now);
-    thump.stop(now + 0.27);
+
+    // Punchy underwater impact thump + crisp hurt sting + splash slap
+    this.playPitchSweep(now, 0.24, 210, 52, 'triangle', 0.48);
+    this.playPitchSweep(now, 0.18, 460, 215, 'sawtooth', 0.18, 1100);
+    this.playWaterWhoosh(now, 0.18, 1300, 0.34, true);
   }
 
   public playPlayerDeath(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    // Soft descending lo-fi minor cadence
-    const dest = this.delayIn ?? this.masterGain;
-    this.playLoFiKey(329.63, now, 0.9, 0.1, dest, 900);
-    this.playLoFiKey(293.66, now + 0.22, 0.9, 0.095, dest, 820);
-    this.playLoFiKey(261.63, now + 0.44, 1.0, 0.09, dest, 760);
-    this.playLoFiKey(220.0, now + 0.68, 1.7, 0.1, dest, 680);
+    // Clear descending lo-fi minor cadence (immediate dry + warm echo tail)
+    this.playWaterWhoosh(now, 0.45, 700, 0.28, true);
+    this.playDryAndWetKey(329.63, now, 0.85, 0.2, 1200);
+    this.playDryAndWetKey(293.66, now + 0.22, 0.85, 0.19, 1100);
+    this.playDryAndWetKey(261.63, now + 0.44, 0.95, 0.19, 1000);
+    this.playDryAndWetKey(220.0, now + 0.68, 1.65, 0.22, 920);
   }
 
   // ---------------------------------------------------------------------------
@@ -525,30 +530,81 @@ export class PondAudio {
     src.stop(startTime + 0.16);
   }
 
+  private playDryAndWetKey(
+    freq: number,
+    startTime: number,
+    duration: number,
+    volume: number,
+    cutoffHz: number
+  ): void {
+    if (!this.sfxBus) return;
+    this.playLoFiKey(freq, startTime, duration, volume, this.sfxBus, cutoffHz);
+    if (this.delayIn) {
+      this.playLoFiKey(freq, startTime, duration, volume * 0.55, this.delayIn, cutoffHz * 0.8);
+    }
+  }
+
+  private playPitchSweep(
+    startTime: number,
+    duration: number,
+    startHz: number,
+    endHz: number,
+    type: OscillatorType,
+    volume: number,
+    cutoffHz?: number
+  ): void {
+    if (!this.ctx || !this.sfxBus) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(startHz, startTime);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endHz), startTime + duration);
+
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + Math.min(0.012, duration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    if (cutoffHz) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(cutoffHz, startTime);
+      osc.connect(filter);
+      filter.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+
+    gain.connect(this.sfxBus);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.03);
+  }
+
   private playWaterWhoosh(
     startTime: number,
     duration: number,
     peakHz: number,
-    volume: number
+    volume: number,
+    bright = false
   ): void {
-    if (!this.ctx || !this.noiseBuffer || !this.masterGain) return;
+    const buffer = bright ? this.brightNoiseBuffer : this.noiseBuffer;
+    if (!this.ctx || !buffer || !this.sfxBus) return;
     const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
+    src.buffer = buffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(peakHz * 0.45, startTime);
     filter.frequency.exponentialRampToValueAtTime(peakHz, startTime + duration * 0.35);
-    filter.frequency.exponentialRampToValueAtTime(peakHz * 0.3, startTime + duration);
-    filter.Q.value = 1.1;
+    filter.frequency.exponentialRampToValueAtTime(Math.max(120, peakHz * 0.3), startTime + duration);
+    filter.Q.value = bright ? 0.9 : 1.1;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.linearRampToValueAtTime(volume, startTime + 0.025);
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.018);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.sfxBus);
     src.start(startTime);
     src.stop(startTime + duration + 0.04);
   }
