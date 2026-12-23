@@ -7,6 +7,8 @@ import { FishermanBoat } from './boat';
 import { TrophyCatchScene } from './trophyScene';
 import { PondEffects } from './effects';
 import { PelletManager } from './pellets';
+import { GummyWormManager } from './worms';
+import { SushiShop } from './shop';
 import { PondAudio } from './audio';
 import { PondCameraController } from './camera';
 
@@ -67,6 +69,11 @@ scene.add(fillLight);
 const pond = createPondEnvironment();
 scene.add(pond.group);
 
+const shop = new SushiShop(pond.waterLevel);
+scene.add(shop.group);
+
+const staticObstacles: PondObstacle[] = [...pond.obstacles, shop.obstacle];
+
 const playerFish = new PlayerFish();
 scene.add(playerFish.group);
 
@@ -76,8 +83,11 @@ scene.add(boat.group);
 const effects = new PondEffects(pond.waterLevel);
 scene.add(effects.group);
 
-const pellets = new PelletManager(pond.waterLevel, pond.swimRadius, pond.obstacles);
+const pellets = new PelletManager(pond.waterLevel, pond.swimRadius, staticObstacles);
 scene.add(pellets.group);
+
+const gummyWorms = new GummyWormManager(pond.waterLevel, pond.swimRadius, staticObstacles);
+scene.add(gummyWorms.group);
 
 // Ambient companion minnows darting around the pond
 const minnows: AmbientMinnow[] = [
@@ -117,6 +127,11 @@ hud.innerHTML = `
       </div>
       <div class="divider"></div>
       <div class="stat-block">
+        <span class="stat-label">Worms</span>
+        <span class="worm-value"><span class="worm-dot"></span><span id="worm-val">0</span></span>
+      </div>
+      <div class="divider"></div>
+      <div class="stat-block">
         <span class="stat-label">Boats Sunk</span>
         <span class="stat-value" id="sunk-val">0</span>
       </div>
@@ -138,6 +153,7 @@ hud.innerHTML = `
       <span><span class="kbd">WASD</span> / <span class="kbd">Arrows</span> Swim</span>
       <span><span class="kbd">Click</span> / <span class="kbd">F</span> Attack</span>
       <span><span class="kbd">Space</span> Dash</span>
+      <span><span class="kbd">E</span> Shop</span>
       <span><span class="kbd">Drag</span> Orbit</span>
     </div>
   </div>
@@ -162,6 +178,67 @@ app.appendChild(boatHud);
 const toast = document.createElement('div');
 toast.className = 'toast';
 app.appendChild(toast);
+
+const shopPrompt = document.createElement('button');
+shopPrompt.type = 'button';
+shopPrompt.className = 'shop-prompt';
+shopPrompt.id = 'shop-prompt';
+shopPrompt.innerHTML = `<span class="kbd">E</span> Open Chef Tako's Sushi Stall`;
+app.appendChild(shopPrompt);
+
+const TUNA_MAKI_COST = 3;
+const IRON_JAWS_COST = 6;
+
+const shopOverlay = document.createElement('div');
+shopOverlay.className = 'shop-overlay';
+shopOverlay.id = 'shop-overlay';
+shopOverlay.innerHTML = `
+  <div class="shop-card">
+    <div class="shop-header">
+      <div class="shop-title-wrap">
+        <div class="shop-title">Chef Tako's Sushi Stall</div>
+        <div class="shop-sub">Fresh rolls & heavy hardware for pond predators</div>
+      </div>
+      <div class="shop-balance"><span class="worm-dot"></span><span id="shop-worm-val">0</span> Worms</div>
+    </div>
+    <div class="shop-items">
+      <div class="shop-item">
+        <div class="shop-item-icon">
+          <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+            <circle cx="17" cy="17" r="14" fill="#1d2b25"/>
+            <circle cx="17" cy="17" r="11" fill="#f7f5ee"/>
+            <circle cx="17" cy="17" r="5.5" fill="#f04456"/>
+          </svg>
+        </div>
+        <div class="shop-item-info">
+          <div class="shop-item-name">Tuna Maki <span class="shop-item-tag">Catfish Form</span></div>
+          <div class="shop-item-desc">Ruby tuna roll that transforms you into a sleek whiskered river Catfish.</div>
+        </div>
+        <button class="shop-buy-btn" id="buy-maki-btn" type="button">Buy · ${TUNA_MAKI_COST}</button>
+      </div>
+      <div class="shop-item">
+        <div class="shop-item-icon">
+          <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+            <path d="M5 12H29V16L25 13L21 17L17 13L13 17L9 13L5 16V12Z" fill="#e2ecf5"/>
+            <path d="M5 22H29V18L25 21L21 17L17 21L13 17L9 21L5 18V22Z" fill="#90a3b2"/>
+            <rect x="4" y="10" width="26" height="3" rx="1.5" fill="#465463"/>
+            <rect x="4" y="21" width="26" height="3" rx="1.5" fill="#465463"/>
+          </svg>
+        </div>
+        <div class="shop-item-info">
+          <div class="shop-item-name">Iron Jaws <span class="shop-item-tag">2× Damage</span></div>
+          <div class="shop-item-desc">Bolted steel chompers that double your bite damage and extend attack reach.</div>
+        </div>
+        <button class="shop-buy-btn" id="buy-jaws-btn" type="button">Buy · ${IRON_JAWS_COST}</button>
+      </div>
+    </div>
+    <div class="shop-footer">
+      <span class="shop-tip">Sink fisherman boats to collect Gummy Worms</span>
+      <button class="shop-close-btn" id="shop-close-btn" type="button">Keep Swimming</button>
+    </div>
+  </div>
+`;
+app.appendChild(shopOverlay);
 
 const respawnOverlay = document.createElement('div');
 respawnOverlay.className = 'respawn-overlay';
@@ -194,6 +271,11 @@ app.appendChild(respawnOverlay);
 const trophyScene = new TrophyCatchScene(document.getElementById('trophy-stage')!);
 
 const scoreEl = document.getElementById('score-val')!;
+const wormEl = document.getElementById('worm-val')!;
+const shopWormEl = document.getElementById('shop-worm-val')!;
+const buyMakiBtn = document.getElementById('buy-maki-btn') as HTMLButtonElement;
+const buyJawsBtn = document.getElementById('buy-jaws-btn') as HTMLButtonElement;
+const shopCloseBtn = document.getElementById('shop-close-btn') as HTMLButtonElement;
 const sunkEl = document.getElementById('sunk-val')!;
 const stageEl = document.getElementById('stage-val')!;
 const dashFillEl = document.getElementById('dash-fill')!;
@@ -242,12 +324,106 @@ function refreshPlayerHpHud(): void {
   }
 }
 
+let wormCount = 0;
+let ownsTunaMaki = false;
+let ownsIronJaws = false;
+let shopOpen = false;
+let nearShop = false;
+
+function refreshShopUi(): void {
+  wormEl.textContent = String(wormCount);
+  shopWormEl.textContent = String(wormCount);
+
+  if (ownsTunaMaki) {
+    const isCatfish = playerFish.appearance === 'catfish';
+    buyMakiBtn.disabled = false;
+    buyMakiBtn.className = isCatfish ? 'shop-buy-btn equipped' : 'shop-buy-btn owned';
+    buyMakiBtn.textContent = isCatfish ? 'Catfish On' : 'Equip Catfish';
+  } else {
+    buyMakiBtn.disabled = wormCount < TUNA_MAKI_COST;
+    buyMakiBtn.className = 'shop-buy-btn';
+    buyMakiBtn.textContent = `Buy · ${TUNA_MAKI_COST}`;
+  }
+
+  if (ownsIronJaws) {
+    buyJawsBtn.disabled = true;
+    buyJawsBtn.className = 'shop-buy-btn equipped';
+    buyJawsBtn.textContent = 'Equipped';
+  } else {
+    buyJawsBtn.disabled = wormCount < IRON_JAWS_COST;
+    buyJawsBtn.className = 'shop-buy-btn';
+    buyJawsBtn.textContent = `Buy · ${IRON_JAWS_COST}`;
+  }
+}
+
+function setShopOpen(open: boolean): void {
+  if (open && (!playerFish.isAlive || !nearShop)) return;
+  shopOpen = open;
+  shopOverlay.classList.toggle('visible', shopOpen);
+  if (shopOpen) {
+    keys.clear();
+    dashQueued = false;
+    attackQueued = false;
+    refreshShopUi();
+  }
+}
+
+shopPrompt.addEventListener('click', () => {
+  audio.unlock();
+  setShopOpen(true);
+});
+
+shopCloseBtn.addEventListener('click', () => setShopOpen(false));
+shopOverlay.addEventListener('click', (e) => {
+  if (e.target === shopOverlay) setShopOpen(false);
+});
+
+buyMakiBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (!ownsTunaMaki) {
+    if (wormCount < TUNA_MAKI_COST) return;
+    wormCount -= TUNA_MAKI_COST;
+    ownsTunaMaki = true;
+    playerFish.setAppearance('catfish');
+    audio.playShopPurchase();
+    effects.spawnRipple(playerFish.group.position.x, playerFish.group.position.z, true);
+    effects.spawnSplash(playerFish.group.position.x, playerFish.group.position.z, PALETTE.catfishWhisker, 12);
+    showToast('Ate Tuna Maki! Transformed into Catfish!');
+  } else {
+    const next = playerFish.appearance === 'catfish' ? 'koi' : 'catfish';
+    playerFish.setAppearance(next);
+    audio.playCollect(false);
+    showToast(next === 'catfish' ? 'Switched to Catfish!' : 'Switched to Koi!');
+  }
+  refreshShopUi();
+});
+
+buyJawsBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (ownsIronJaws || wormCount < IRON_JAWS_COST) return;
+  wormCount -= IRON_JAWS_COST;
+  ownsIronJaws = true;
+  playerFish.setIronJaws(true);
+  audio.playShopPurchase();
+  effects.spawnRipple(playerFish.group.position.x, playerFish.group.position.z, true);
+  effects.spawnSplash(playerFish.group.position.x, playerFish.group.position.z, PALETTE.ironLight, 14);
+  showToast('Equipped Iron Jaws! (2× Bite Damage)');
+  refreshShopUi();
+});
+
+refreshShopUi();
+
 function showRespawnPrompt(): void {
+  setShopOpen(false);
   deadPelletsEl.textContent = String(score);
   deadSunkEl.textContent = String(boatsSunk);
   deadStageEl.textContent = FISH_STAGES[currentStageIndex].name;
   respawnOverlay.classList.add('visible');
-  trophyScene.show(FISH_STAGES[currentStageIndex].scale);
+  trophyScene.show(
+    FISH_STAGES[currentStageIndex].scale,
+    playerFish.appearance,
+    playerFish.hasIronJaws
+  );
 }
 
 function respawnPlayer(): void {
@@ -297,6 +473,16 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (shopOpen) {
+    if ((code === 'Escape' || code === 'KeyE' || code === 'KeyB') && !e.repeat) {
+      setShopOpen(false);
+    }
+    return;
+  }
+  if ((code === 'KeyE' || code === 'KeyB') && nearShop && !e.repeat) {
+    setShopOpen(true);
+    return;
+  }
   if ((code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && !e.repeat) {
     dashQueued = true;
   }
@@ -323,12 +509,17 @@ window.addEventListener('pointerup', (e) => {
   if (!pointerDownPos || e.button !== 0) return;
   const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   pointerDownPos = null;
-  if (dist < 6 && e.target === renderer.domElement) {
+  if (!shopOpen && dist < 6 && e.target === renderer.domElement) {
     attackQueued = true;
   }
 });
 
 function readInput(): SwimInput {
+  if (shopOpen) {
+    dashQueued = false;
+    attackQueued = false;
+    return { forward: 0, turn: 0, dashPressed: false, attackPressed: false };
+  }
   const forward =
     (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
     (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -402,13 +593,19 @@ function animate(): void {
 
   pond.update(elapsed, dt);
 
+  nearShop = shop.update(dt, elapsed, playerFish.group.position, playerFish.isAlive);
+  if (!nearShop && shopOpen) {
+    setShopOpen(false);
+  }
+  shopPrompt.classList.toggle('visible', nearShop && !shopOpen && playerFish.isAlive);
+
   boat.update(
     dt,
     elapsed,
     pond.swimRadius,
-    pond.obstacles,
+    staticObstacles,
     playerFish.group.position,
-    playerFish.isAlive,
+    playerFish.isAlive && !shopOpen,
     (rx, rz, strong) => effects.spawnRipple(rx, rz, strong),
     () => {
       combatMemoryTimer = Math.max(combatMemoryTimer, 4.5);
@@ -446,17 +643,17 @@ function animate(): void {
     }
   );
 
-  // Include active patrolling boat in dynamic obstacle list so fish doesn't clip inside hull
+  // Include active patrolling boat & sushi stall in obstacle list so fish doesn't clip
   const dynamicObstacles: PondObstacle[] = boat.isTargetable
     ? [
-        ...pond.obstacles,
+        ...staticObstacles,
         {
           x: boat.group.position.x,
           z: boat.group.position.z,
           radius: boat.collisionRadius,
         },
       ]
-    : pond.obstacles;
+    : staticObstacles;
 
   playerFish.update(
     dt,
@@ -473,10 +670,10 @@ function animate(): void {
       effects.spawnSplash(
         playerFish.group.position.x,
         playerFish.group.position.z,
-        PALETTE.attackArc,
-        6
+        playerFish.hasIronJaws ? PALETTE.ironLight : PALETTE.attackArc,
+        playerFish.hasIronJaws ? 9 : 6
       );
-      audio.playAttack();
+      audio.playAttack(playerFish.hasIronJaws);
     }
   );
 
@@ -485,25 +682,36 @@ function animate(): void {
     const result = boat.tryDamage(
       playerFish.group.position,
       playerFish.heading,
-      playerFish.attackReach
+      playerFish.attackReach,
+      playerFish.attackDamage
     );
     if (result.hit) {
       combatMemoryTimer = 7.5;
       effects.spawnRipple(result.impactX, result.impactZ, true);
-      effects.spawnSplinters(result.impactX, result.impactZ, result.sunk ? 18 : 9);
-      effects.spawnSplash(result.impactX, result.impactZ, PALETTE.foam, result.sunk ? 14 : 7);
+      effects.spawnSplinters(
+        result.impactX,
+        result.impactZ,
+        result.sunk ? 18 : playerFish.hasIronJaws ? 14 : 9
+      );
+      effects.spawnSplash(
+        result.impactX,
+        result.impactZ,
+        playerFish.hasIronJaws ? PALETTE.ironLight : PALETTE.foam,
+        result.sunk ? 14 : 8
+      );
 
       if (result.sunk) {
         boatsSunk++;
         sunkEl.textContent = String(boatsSunk);
         combatMemoryTimer = 0;
         const leveledUp = addScore(3);
+        gummyWorms.spawnBurst(boat.group.position.x, boat.group.position.z, 3);
         audio.playBoatSink();
         if (!leveledUp) {
-          showToast('Boat Sunk! +3 Pellets');
+          showToast('Boat Sunk! Grab the Gummy Worms!');
         }
       } else {
-        audio.playBoatHit();
+        audio.playBoatHit(playerFish.hasIronJaws);
       }
     }
   }
@@ -529,16 +737,31 @@ function animate(): void {
   audio.setCombatIntensity(combatIntensity);
   audio.updateMusic(dt);
 
-  refreshBoatHud(inCombat);
+  refreshBoatHud(inCombat && !nearShop);
 
   for (const m of minnows) {
     m.update(dt, elapsed, playerFish.group.position);
   }
 
+  const pickupRadius = 0.85 + FISH_STAGES[currentStageIndex].scale * 0.35;
   if (playerFish.isAlive) {
-    const pickupRadius = 0.85 + FISH_STAGES[currentStageIndex].scale * 0.35;
     pellets.update(elapsed, playerFish.group.position, pickupRadius, onPelletCollected);
   }
+  gummyWorms.update(
+    dt,
+    elapsed,
+    playerFish.group.position,
+    playerFish.isAlive,
+    pickupRadius,
+    (wx, wz, color) => {
+      wormCount++;
+      refreshShopUi();
+      effects.spawnRipple(wx, wz, true);
+      effects.spawnSplash(wx, wz, color, 9);
+      audio.playWormCollect();
+    },
+    (lx, lz) => effects.spawnRipple(lx, lz, false)
+  );
 
   effects.update(dt);
   cameraController.update(dt, playerFish.group.position, playerFish.heading, playerFish.speed);

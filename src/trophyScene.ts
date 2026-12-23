@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
+import type { FishAppearance } from './fish';
 
 interface DripParticle {
   mesh: THREE.Mesh;
@@ -31,6 +32,11 @@ export class TrophyCatchScene {
   private fishBodyPivot: THREE.Group | null = null;
   private fishTailPivot: THREE.Group | null = null;
   private fishScaleRoot: THREE.Group | null = null;
+  private koiGroup: THREE.Group | null = null;
+  private catfishGroup: THREE.Group | null = null;
+  private koiTailGroup: THREE.Group | null = null;
+  private catfishTailGroup: THREE.Group | null = null;
+  private ironJawsGroup: THREE.Group | null = null;
   private rodTipWorld = new THREE.Vector3();
   private lineMesh: THREE.Mesh | null = null;
   private smokeOrigin = new THREE.Vector3();
@@ -48,13 +54,26 @@ export class TrophyCatchScene {
 
   constructor(private readonly container: HTMLElement) {}
 
-  public show(stageScale: number): void {
+  public show(
+    stageScale: number,
+    appearance: FishAppearance = 'koi',
+    hasIronJaws = false
+  ): void {
     if (!this.renderer) {
       this.initScene();
     }
     if (this.fishScaleRoot) {
       const clamped = THREE.MathUtils.clamp(stageScale * 0.72, 0.75, 1.15);
       this.fishScaleRoot.scale.setScalar(clamped);
+    }
+    const isCatfish = appearance === 'catfish';
+    if (this.koiGroup) this.koiGroup.visible = !isCatfish;
+    if (this.koiTailGroup) this.koiTailGroup.visible = !isCatfish;
+    if (this.catfishGroup) this.catfishGroup.visible = isCatfish;
+    if (this.catfishTailGroup) this.catfishTailGroup.visible = isCatfish;
+    if (this.ironJawsGroup) {
+      this.ironJawsGroup.visible = hasIronJaws;
+      this.ironJawsGroup.scale.set(isCatfish ? 1.22 : 1.0, 1.0, 1.0);
     }
     this.resize();
     if (this.rafId === null) {
@@ -441,6 +460,10 @@ export class TrophyCatchScene {
     scaleRoot.add(fishBodyPivot);
     this.fishBodyPivot = fishBodyPivot;
 
+    const koiGroup = new THREE.Group();
+    fishBodyPivot.add(koiGroup);
+    this.koiGroup = koiGroup;
+
     const koiBodyGeo = new THREE.OctahedronGeometry(0.46, 1);
     koiBodyGeo.scale(0.62, 0.72, 1.55);
     const bodyMat = createLowPolyMaterial({ vertexColors: true, roughness: 0.45 });
@@ -449,7 +472,7 @@ export class TrophyCatchScene {
       bodyMat
     );
     koiBody.castShadow = true;
-    fishBodyPivot.add(koiBody);
+    koiGroup.add(koiBody);
 
     const saddle = new THREE.Mesh(
       applyVertexGradient(
@@ -462,18 +485,18 @@ export class TrophyCatchScene {
       bodyMat
     );
     saddle.position.set(0, 0.14, 0.06);
-    fishBodyPivot.add(saddle);
+    koiGroup.add(saddle);
 
-    // Wide surprised eyes on the caught fish
+    // Wide surprised eyes on the caught koi
     const eyeWhiteMat = createLowPolyMaterial({ color: PALETTE.foam, roughness: 0.4 });
     const eyeDarkMat = createLowPolyMaterial({ color: PALETTE.fishEye, roughness: 0.2 });
     for (const side of [-1, 1]) {
       const white = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.06), eyeWhiteMat);
       white.position.set(side * 0.21, 0.07, 0.38);
-      fishBodyPivot.add(white);
+      koiGroup.add(white);
       const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.07), eyeDarkMat);
       pupil.position.set(side * 0.22, 0.07, 0.4);
-      fishBodyPivot.add(pupil);
+      koiGroup.add(pupil);
     }
 
     const finMat = createLowPolyMaterial({
@@ -493,7 +516,7 @@ export class TrophyCatchScene {
     const dorsal = new THREE.Mesh(dorsalGeo, finMat);
     dorsal.position.set(0, 0.35, -0.05);
     dorsal.rotation.x = -0.55;
-    fishBodyPivot.add(dorsal);
+    koiGroup.add(dorsal);
 
     for (const side of [-1, 1]) {
       const pGeo = applyVertexGradient(
@@ -508,14 +531,109 @@ export class TrophyCatchScene {
       const fin = new THREE.Mesh(pGeo, finMat);
       fin.position.set(side * 0.36, -0.08, 0.08);
       fin.rotation.y = -side * 0.45;
-      fishBodyPivot.add(fin);
+      koiGroup.add(fin);
     }
+
+    // Alternate Catfish trophy model (shown when player bought Tuna Maki)
+    const catfishGroup = new THREE.Group();
+    catfishGroup.visible = false;
+    fishBodyPivot.add(catfishGroup);
+    this.catfishGroup = catfishGroup;
+
+    const catMat = createLowPolyMaterial({ vertexColors: true, roughness: 0.45 });
+    const catBodyGeo = new THREE.OctahedronGeometry(0.47, 1);
+    catBodyGeo.scale(0.8, 0.56, 1.56);
+    const catBody = new THREE.Mesh(
+      applyVertexGradient(catBodyGeo, PALETTE.catfishBelly, PALETTE.catfishTop, 'y', 0.04),
+      catMat
+    );
+    catBody.castShadow = true;
+    catfishGroup.add(catBody);
+
+    const whiskerMat = createLowPolyMaterial({ color: PALETTE.catfishWhisker, roughness: 0.5 });
+    for (const side of [-1, 1]) {
+      const ring = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.08, 0.06),
+        createLowPolyMaterial({ color: PALETTE.pelletCore, roughness: 0.45 })
+      );
+      ring.position.set(side * 0.26, 0.1, 0.36);
+      catfishGroup.add(ring);
+
+      const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.07), eyeDarkMat);
+      pupil.position.set(side * 0.27, 0.1, 0.38);
+      catfishGroup.add(pupil);
+
+      const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.028, 0.58, 4), whiskerMat);
+      whisker.rotation.z = -side * 1.3;
+      whisker.rotation.y = -side * 0.55;
+      whisker.position.set(side * 0.42, -0.02, 0.46);
+      catfishGroup.add(whisker);
+
+      const catFinGeo = applyVertexGradient(
+        new THREE.ConeGeometry(0.18, 0.46, 3),
+        PALETTE.catfishFin,
+        PALETTE.catfishMid,
+        'y',
+        0.03
+      );
+      catFinGeo.rotateZ(-side * Math.PI * 0.5);
+      catFinGeo.scale(1, 0.18, 0.9);
+      const catFin = new THREE.Mesh(catFinGeo, finMat);
+      catFin.position.set(side * 0.42, -0.08, 0.1);
+      catFin.rotation.y = -side * 0.38;
+      catfishGroup.add(catFin);
+    }
+
+    const catDorsalGeo = applyVertexGradient(
+      new THREE.ConeGeometry(0.18, 0.5, 3),
+      PALETTE.catfishFin,
+      PALETTE.catfishWhisker,
+      'y',
+      0.03
+    );
+    catDorsalGeo.scale(0.24, 1, 1.15);
+    const catDorsal = new THREE.Mesh(catDorsalGeo, finMat);
+    catDorsal.position.set(0, 0.3, 0.04);
+    catDorsal.rotation.x = -0.45;
+    catfishGroup.add(catDorsal);
+
+    // Optional Iron Jaws clamped onto the caught trophy fish's snout
+    const ironJaws = new THREE.Group();
+    ironJaws.position.set(0, -0.02, 0.52);
+    ironJaws.visible = false;
+    const ironMat = createLowPolyMaterial({
+      color: PALETTE.ironLight,
+      roughness: 0.25,
+      metalness: 0.72,
+    });
+    const plateMat = createLowPolyMaterial({
+      color: PALETTE.ironMid,
+      roughness: 0.35,
+      metalness: 0.65,
+    });
+    for (const sign of [-1, 1]) {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.075, 0.24), plateMat);
+      plate.position.set(0, sign * 0.07, 0.08);
+      ironJaws.add(plate);
+      for (const tx of [-0.11, 0, 0.11]) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.11, 4), ironMat);
+        tooth.position.set(tx, sign * 0.01, 0.18);
+        tooth.rotation.x = sign > 0 ? Math.PI : 0;
+        ironJaws.add(tooth);
+      }
+    }
+    fishBodyPivot.add(ironJaws);
+    this.ironJawsGroup = ironJaws;
 
     // Articulated tail fin flopping frantically at the bottom
     const tailPivot = new THREE.Group();
     tailPivot.position.set(0, 0, -0.56);
     fishBodyPivot.add(tailPivot);
     this.fishTailPivot = tailPivot;
+
+    const koiTailGroup = new THREE.Group();
+    tailPivot.add(koiTailGroup);
+    this.koiTailGroup = koiTailGroup;
 
     for (const lobe of [-1, 1]) {
       const lobeGeo = applyVertexGradient(
@@ -530,7 +648,28 @@ export class TrophyCatchScene {
       const finLobe = new THREE.Mesh(lobeGeo, finMat);
       finLobe.position.set(0, lobe * 0.12, -0.26);
       finLobe.rotation.x = lobe * 0.42;
-      tailPivot.add(finLobe);
+      koiTailGroup.add(finLobe);
+    }
+
+    const catfishTailGroup = new THREE.Group();
+    catfishTailGroup.visible = false;
+    tailPivot.add(catfishTailGroup);
+    this.catfishTailGroup = catfishTailGroup;
+
+    for (const lobe of [-1, 1]) {
+      const lobeGeo = applyVertexGradient(
+        new THREE.ConeGeometry(0.16, 0.56, 3),
+        PALETTE.catfishFin,
+        PALETTE.catfishWhisker,
+        'y',
+        0.03
+      );
+      lobeGeo.rotateX(-Math.PI / 2);
+      lobeGeo.scale(0.22, 1, 1);
+      const finLobe = new THREE.Mesh(lobeGeo, finMat);
+      finLobe.position.set(0, lobe * 0.14, -0.28);
+      finLobe.rotation.x = lobe * 0.5;
+      catfishTailGroup.add(finLobe);
     }
 
     this.dripGeo = new THREE.OctahedronGeometry(0.045, 0);

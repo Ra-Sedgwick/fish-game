@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
 import type { PondObstacle } from './pond';
 
+export type FishAppearance = 'koi' | 'catfish';
+
 export interface SwimInput {
   forward: number; // -1..1
   turn: number; // -1..1 (left positive)
@@ -29,14 +31,26 @@ export class PlayerFish {
   public speed = 0;
   public readonly maxHp = 5;
   public hp = 5;
+  public appearance: FishAppearance = 'koi';
+  public hasIronJaws = false;
   public dashCooldown = 0;
   public readonly dashDuration = 0.45;
   public readonly dashMaxCooldown = 1.6;
 
   private readonly modelRoot = new THREE.Group();
+  private readonly koiBodyGroup = new THREE.Group();
+  private readonly catfishBodyGroup = new THREE.Group();
   private readonly tailPivot = new THREE.Group();
+  private readonly koiTailGroup = new THREE.Group();
+  private readonly catfishTailGroup = new THREE.Group();
   private readonly leftFinPivot = new THREE.Group();
   private readonly rightFinPivot = new THREE.Group();
+  private readonly koiFinMeshes: THREE.Object3D[] = [];
+  private readonly catfishFinMeshes: THREE.Object3D[] = [];
+  private readonly barbelPivots: { pivot: THREE.Group; side: number; baseYaw: number; amp: number }[] = [];
+  private readonly ironJawsGroup = new THREE.Group();
+  private readonly upperJawPivot = new THREE.Group();
+  private readonly lowerJawPivot = new THREE.Group();
   private readonly attackArcMesh: THREE.Mesh;
   private readonly attackArcMat: THREE.MeshBasicMaterial;
   private readonly flashMaterials: THREE.MeshStandardMaterial[] = [];
@@ -80,10 +94,28 @@ export class PlayerFish {
   }
 
   private buildGeometry(): void {
+    this.buildKoiGeometry();
+    this.buildCatfishGeometry();
+    this.buildIronJawsGeometry();
+
+    this.modelRoot.add(this.koiBodyGroup);
+    this.modelRoot.add(this.catfishBodyGroup);
+    this.modelRoot.add(this.leftFinPivot, this.rightFinPivot);
+
+    this.tailPivot.position.set(0, 0, -0.68);
+    this.tailPivot.add(this.koiTailGroup, this.catfishTailGroup);
+    this.modelRoot.add(this.tailPivot);
+
+    this.modelRoot.add(this.ironJawsGroup);
+
+    this.setAppearance('koi');
+    this.setIronJaws(false);
+  }
+
+  private buildKoiGeometry(): void {
     // 1. Torso: faceted diamond-tapered koi body (marigold top, warm cream belly)
     const bodyGeo = new THREE.OctahedronGeometry(0.55, 1);
     bodyGeo.scale(0.62, 0.72, 1.55);
-    // Slightly flatten belly and pinch tail end
     const bPos = bodyGeo.attributes.position;
     for (let i = 0; i < bPos.count; i++) {
       const z = bPos.getZ(i);
@@ -110,7 +142,7 @@ export class PlayerFish {
     const body = new THREE.Mesh(paintedBody, bodyMat);
     body.castShadow = true;
     body.receiveShadow = true;
-    this.modelRoot.add(body);
+    this.koiBodyGroup.add(body);
 
     // Warm deep-orange saddle band across the back (classic koi marking)
     const saddleGeo = new THREE.OctahedronGeometry(0.42, 0);
@@ -121,9 +153,9 @@ export class PlayerFish {
     );
     saddle.position.set(0, 0.17, 0.08);
     saddle.castShadow = true;
-    this.modelRoot.add(saddle);
+    this.koiBodyGroup.add(saddle);
 
-    // 2. Cute inset square dark eyes (inspired by Tinh Hoang's low-poly bird eyes)
+    // 2. Cute inset square dark eyes
     const eyeGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
     const eyeMat = createLowPolyMaterial({ color: PALETTE.fishEye, roughness: 0.25 });
     const eyeRingGeo = new THREE.BoxGeometry(0.11, 0.11, 0.05);
@@ -133,11 +165,11 @@ export class PlayerFish {
       const ring = new THREE.Mesh(eyeRingGeo, eyeRingMat);
       ring.position.set(side * 0.24, 0.09, 0.46);
       ring.rotation.y = side * 0.45;
-      this.modelRoot.add(ring);
+      this.koiBodyGroup.add(ring);
 
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
       eye.position.set(side * 0.26, 0.09, 0.48);
-      this.modelRoot.add(eye);
+      this.koiBodyGroup.add(eye);
     }
 
     // 3. Origami-style dorsal fin (cyan-to-gold gradient)
@@ -159,10 +191,10 @@ export class PlayerFish {
     dorsal.position.set(0, 0.42, -0.05);
     dorsal.rotation.x = -0.58;
     dorsal.castShadow = true;
-    this.modelRoot.add(dorsal);
+    this.koiBodyGroup.add(dorsal);
 
-    // 4. Swept pectoral fins (left & right pivots so they flutter while swimming)
-    const makePectoral = (side: number): THREE.Group => {
+    // 4. Swept pectoral fins
+    const makeKoiPectoral = (side: number): THREE.Group => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.27, -0.08, 0.16);
       const pGeo = applyVertexGradient(
@@ -182,12 +214,13 @@ export class PlayerFish {
       return pivot;
     };
 
-    this.leftFinPivot.add(makePectoral(1));
-    this.rightFinPivot.add(makePectoral(-1));
-    this.modelRoot.add(this.leftFinPivot, this.rightFinPivot);
+    const leftFin = makeKoiPectoral(1);
+    const rightFin = makeKoiPectoral(-1);
+    this.leftFinPivot.add(leftFin);
+    this.rightFinPivot.add(rightFin);
+    this.koiFinMeshes.push(leftFin, rightFin);
 
     // 5. Articulated wagging tail fin (two-lobed low-poly fan)
-    this.tailPivot.position.set(0, 0, -0.68);
     const tailStemGeo = applyVertexGradient(
       new THREE.ConeGeometry(0.22, 0.42, 4),
       PALETTE.fishOrangeDeep,
@@ -198,7 +231,7 @@ export class PlayerFish {
     tailStemGeo.rotateX(-Math.PI / 2);
     const tailStem = new THREE.Mesh(tailStemGeo, bodyMat);
     tailStem.position.z = -0.1;
-    this.tailPivot.add(tailStem);
+    this.koiTailGroup.add(tailStem);
 
     for (const lobe of [-1, 1]) {
       const lobeGeo = applyVertexGradient(
@@ -214,10 +247,308 @@ export class PlayerFish {
       finLobe.position.set(0, lobe * 0.14, -0.34);
       finLobe.rotation.x = lobe * 0.42;
       finLobe.castShadow = true;
-      this.tailPivot.add(finLobe);
+      this.koiTailGroup.add(finLobe);
+    }
+  }
+
+  private buildCatfishGeometry(): void {
+    // 1. Broad, flattened shovel-headed river catfish torso
+    const bodyGeo = new THREE.OctahedronGeometry(0.56, 1);
+    bodyGeo.scale(0.8, 0.56, 1.56);
+    const pos = bodyGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (z > 0.2) {
+        // Broaden and slightly flatten the shovel-like catfish head
+        const headT = Math.min(1, (z - 0.2) / 0.65);
+        pos.setX(i, x * (1 + headT * 0.22));
+        pos.setY(i, y * (1 - headT * 0.18));
+      } else if (z < 0) {
+        // Sleek muscular tail taper
+        const taper = 1 + z * 0.44;
+        pos.setX(i, x * Math.max(0.28, taper));
+        pos.setY(i, y * Math.max(0.45, taper));
+      }
+      if (y < 0) {
+        pos.setY(i, y * 0.72);
+      }
     }
 
-    this.modelRoot.add(this.tailPivot);
+    const catMat = createLowPolyMaterial({ vertexColors: true, roughness: 0.45 });
+    this.flashMaterials.push(catMat);
+    const body = new THREE.Mesh(
+      applyVertexGradient(bodyGeo, PALETTE.catfishBelly, PALETTE.catfishTop, 'y', 0.04),
+      catMat
+    );
+    body.castShadow = true;
+    body.receiveShadow = true;
+    this.catfishBodyGroup.add(body);
+
+    // Sleek dark dorsal crest along back
+    const crestGeo = new THREE.OctahedronGeometry(0.4, 0);
+    crestGeo.scale(0.82, 0.42, 1.05);
+    const crest = new THREE.Mesh(
+      applyVertexGradient(crestGeo, PALETTE.catfishMid, PALETTE.catfishTop, 'y', 0.03),
+      catMat
+    );
+    crest.position.set(0, 0.14, 0.05);
+    this.catfishBodyGroup.add(crest);
+
+    // Wide-set amber-ringed dark catfish eyes
+    const eyeMat = createLowPolyMaterial({ color: PALETTE.fishEye, roughness: 0.2 });
+    const eyeRingMat = createLowPolyMaterial({ color: PALETTE.pelletCore, roughness: 0.45 });
+    for (const side of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), eyeRingMat);
+      ring.position.set(side * 0.31, 0.12, 0.42);
+      ring.rotation.y = side * 0.35;
+      this.catfishBodyGroup.add(ring);
+
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.075), eyeMat);
+      eye.position.set(side * 0.33, 0.12, 0.44);
+      this.catfishBodyGroup.add(eye);
+    }
+
+    // Signature articulated Catfish whiskers (2 long sweeping barbels + 4 chin barbels)
+    const whiskerMat = createLowPolyMaterial({
+      color: PALETTE.catfishWhisker,
+      roughness: 0.5,
+    });
+    this.flashMaterials.push(whiskerMat);
+
+    for (const side of [-1, 1]) {
+      // Long sweeping maxillary whisker
+      const mainPivot = new THREE.Group();
+      mainPivot.position.set(side * 0.32, 0.0, 0.66);
+
+      const seg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, 0.56, 4), whiskerMat);
+      seg1.rotation.z = -side * Math.PI * 0.46;
+      seg1.rotation.y = -side * 0.42;
+      seg1.position.set(side * 0.24, -0.02, -0.08);
+      mainPivot.add(seg1);
+
+      const seg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.022, 0.48, 4), whiskerMat);
+      seg2.rotation.z = -side * Math.PI * 0.48;
+      seg2.rotation.y = -side * 0.85;
+      seg2.position.set(side * 0.56, -0.05, -0.32);
+      mainPivot.add(seg2);
+
+      this.catfishBodyGroup.add(mainPivot);
+      this.barbelPivots.push({ pivot: mainPivot, side, baseYaw: 0, amp: 0.2 });
+
+      // Two shorter chin barbels per side
+      for (let b = 0; b < 2; b++) {
+        const chinPivot = new THREE.Group();
+        chinPivot.position.set(side * (0.12 + b * 0.11), -0.1, 0.66 - b * 0.05);
+        const chinBarbel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.012, 0.02, 0.32 + b * 0.08, 4),
+          whiskerMat
+        );
+        chinBarbel.rotation.z = -side * 1.05;
+        chinBarbel.rotation.x = 0.45;
+        chinBarbel.position.set(side * 0.12, -0.07, -0.04);
+        chinPivot.add(chinBarbel);
+        this.catfishBodyGroup.add(chinPivot);
+        this.barbelPivots.push({ pivot: chinPivot, side, baseYaw: 0, amp: 0.14 });
+      }
+    }
+
+    // Spiky river dorsal fin + tiny catfish adipose fin
+    const catFinMat = createLowPolyMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      roughness: 0.5,
+    });
+    this.flashMaterials.push(catFinMat);
+
+    const dorsalGeo = applyVertexGradient(
+      new THREE.ConeGeometry(0.22, 0.62, 3),
+      PALETTE.catfishFin,
+      PALETTE.catfishWhisker,
+      'y',
+      0.03
+    );
+    dorsalGeo.scale(0.24, 1, 1.15);
+    const dorsal = new THREE.Mesh(dorsalGeo, catFinMat);
+    dorsal.position.set(0, 0.36, 0.04);
+    dorsal.rotation.x = -0.45;
+    dorsal.castShadow = true;
+    this.catfishBodyGroup.add(dorsal);
+
+    const adipose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.1, 0.22, 3).scale(0.3, 1, 1.4),
+      catFinMat
+    );
+    adipose.position.set(0, 0.18, -0.46);
+    adipose.rotation.x = -0.65;
+    this.catfishBodyGroup.add(adipose);
+
+    // Broad flat catfish pectoral fins
+    const makeCatPectoral = (side: number): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.36, -0.1, 0.18);
+      const pGeo = applyVertexGradient(
+        new THREE.ConeGeometry(0.22, 0.56, 3),
+        PALETTE.catfishFin,
+        PALETTE.catfishMid,
+        'y',
+        0.03
+      );
+      pGeo.rotateZ(-side * Math.PI * 0.5);
+      pGeo.scale(1, 0.18, 0.95);
+      const fin = new THREE.Mesh(pGeo, catFinMat);
+      fin.position.set(side * 0.22, -0.02, -0.08);
+      fin.rotation.y = -side * 0.38;
+      fin.castShadow = true;
+      pivot.add(fin);
+      return pivot;
+    };
+
+    const catLeft = makeCatPectoral(1);
+    const catRight = makeCatPectoral(-1);
+    this.leftFinPivot.add(catLeft);
+    this.rightFinPivot.add(catRight);
+    this.catfishFinMeshes.push(catLeft, catRight);
+
+    // Sweeping forked catfish tail
+    const stemGeo = applyVertexGradient(
+      new THREE.ConeGeometry(0.2, 0.44, 4),
+      PALETTE.catfishFin,
+      PALETTE.catfishTop,
+      'z',
+      0.03
+    );
+    stemGeo.rotateX(-Math.PI / 2);
+    const stem = new THREE.Mesh(stemGeo, catMat);
+    stem.position.z = -0.1;
+    this.catfishTailGroup.add(stem);
+
+    for (const lobe of [-1, 1]) {
+      const lobeGeo = applyVertexGradient(
+        new THREE.ConeGeometry(0.18, 0.68, 3),
+        PALETTE.catfishFin,
+        PALETTE.catfishWhisker,
+        'y',
+        0.03
+      );
+      lobeGeo.rotateX(-Math.PI / 2);
+      lobeGeo.scale(0.22, 1.0, 1.0);
+      const finLobe = new THREE.Mesh(lobeGeo, catFinMat);
+      finLobe.position.set(0, lobe * 0.16, -0.36);
+      finLobe.rotation.x = lobe * 0.5;
+      finLobe.castShadow = true;
+      this.catfishTailGroup.add(finLobe);
+    }
+  }
+
+  private buildIronJawsGeometry(): void {
+    const steelMat = createLowPolyMaterial({
+      color: PALETTE.ironLight,
+      roughness: 0.22,
+      metalness: 0.78,
+    });
+    const plateMat = createLowPolyMaterial({
+      vertexColors: true,
+      roughness: 0.32,
+      metalness: 0.68,
+    });
+    const boltMat = createLowPolyMaterial({
+      color: PALETTE.ironDark,
+      roughness: 0.4,
+      metalness: 0.65,
+    });
+    this.flashMaterials.push(steelMat, plateMat);
+
+    this.ironJawsGroup.position.set(0, -0.02, 0.62);
+
+    // Side hinge rivets bolted onto the cheeks
+    for (const side of [-1, 1]) {
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 6), boltMat);
+      hinge.rotation.z = Math.PI / 2;
+      hinge.position.set(side * 0.24, 0, -0.06);
+      this.ironJawsGroup.add(hinge);
+    }
+
+    // Upper steel jaw plate + downward-pointing jagged iron fangs
+    this.upperJawPivot.position.set(0, 0.04, -0.02);
+    const upperPlateGeo = applyVertexGradient(
+      new THREE.BoxGeometry(0.46, 0.1, 0.34),
+      PALETTE.ironDark,
+      PALETTE.ironMid,
+      'y',
+      0.03
+    );
+    const upperPlate = new THREE.Mesh(upperPlateGeo, plateMat);
+    upperPlate.position.set(0, 0.05, 0.15);
+    upperPlate.castShadow = true;
+    this.upperJawPivot.add(upperPlate);
+
+    const upperToothCoords = [
+      { x: -0.17, z: 0.18, h: 0.14 },
+      { x: -0.09, z: 0.28, h: 0.17 },
+      { x: 0.0, z: 0.31, h: 0.15 },
+      { x: 0.09, z: 0.28, h: 0.17 },
+      { x: 0.17, z: 0.18, h: 0.14 },
+    ];
+    for (const tc of upperToothCoords) {
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.042, tc.h, 4), steelMat);
+      tooth.rotation.x = Math.PI;
+      tooth.position.set(tc.x, -tc.h * 0.32, tc.z);
+      tooth.castShadow = true;
+      this.upperJawPivot.add(tooth);
+    }
+    this.ironJawsGroup.add(this.upperJawPivot);
+
+    // Lower steel jaw plate + upward-pointing jagged iron fangs
+    this.lowerJawPivot.position.set(0, -0.05, -0.02);
+    const lowerPlateGeo = applyVertexGradient(
+      new THREE.BoxGeometry(0.44, 0.09, 0.32),
+      PALETTE.ironDark,
+      PALETTE.ironMid,
+      'y',
+      0.03
+    );
+    const lowerPlate = new THREE.Mesh(lowerPlateGeo, plateMat);
+    lowerPlate.position.set(0, -0.045, 0.14);
+    lowerPlate.castShadow = true;
+    this.lowerJawPivot.add(lowerPlate);
+
+    const lowerToothCoords = [
+      { x: -0.14, z: 0.2, h: 0.14 },
+      { x: -0.05, z: 0.28, h: 0.15 },
+      { x: 0.05, z: 0.28, h: 0.15 },
+      { x: 0.14, z: 0.2, h: 0.14 },
+    ];
+    for (const tc of lowerToothCoords) {
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.04, tc.h, 4), steelMat);
+      tooth.position.set(tc.x, tc.h * 0.32, tc.z);
+      tooth.castShadow = true;
+      this.lowerJawPivot.add(tooth);
+    }
+    this.ironJawsGroup.add(this.lowerJawPivot);
+  }
+
+  public setAppearance(appearance: FishAppearance): void {
+    this.appearance = appearance;
+    const isCatfish = appearance === 'catfish';
+    this.koiBodyGroup.visible = !isCatfish;
+    this.koiTailGroup.visible = !isCatfish;
+    for (const m of this.koiFinMeshes) m.visible = !isCatfish;
+
+    this.catfishBodyGroup.visible = isCatfish;
+    this.catfishTailGroup.visible = isCatfish;
+    for (const m of this.catfishFinMeshes) m.visible = isCatfish;
+
+    // Fit Iron Jaws snugly to the broader catfish snout vs tapered koi snout
+    this.ironJawsGroup.scale.set(isCatfish ? 1.24 : 1.0, isCatfish ? 0.94 : 1.0, 1.0);
+    this.ironJawsGroup.position.set(0, isCatfish ? -0.04 : -0.02, isCatfish ? 0.65 : 0.62);
+  }
+
+  public setIronJaws(enabled: boolean): void {
+    this.hasIronJaws = enabled;
+    this.ironJawsGroup.visible = enabled;
+    this.attackArcMat.color.setHex(enabled ? PALETTE.ironArc : PALETTE.attackArc);
   }
 
   public setTargetScale(scale: number): void {
@@ -237,7 +568,11 @@ export class PlayerFish {
   }
 
   public get attackReach(): number {
-    return 1.15 + this.currentScale * 0.4;
+    return (this.hasIronJaws ? 1.48 : 1.15) + this.currentScale * 0.4;
+  }
+
+  public get attackDamage(): number {
+    return this.hasIronJaws ? 2 : 1;
   }
 
   public get dashReadyRatio(): number {
@@ -358,16 +693,40 @@ export class PlayerFish {
       onDashStart();
     }
 
-    // Animate attack crescent shockwave in front of the snout
+    // Animate attack crescent shockwave & Iron Jaws chomp in front of the snout
     if (this.attackTimer > 0) {
       const progress = 1 - this.attackTimer / this.attackDuration;
       this.attackArcMesh.visible = true;
-      const scale = 0.75 + progress * 1.15;
+      const arcBoost = this.hasIronJaws ? 1.24 : 1.0;
+      const scale = (0.75 + progress * 1.15) * arcBoost;
       this.attackArcMesh.scale.set(scale, 1, scale);
-      this.attackArcMesh.position.z = 0.55 + progress * 0.45;
-      this.attackArcMat.opacity = (1 - progress) * 0.9;
+      this.attackArcMesh.position.z = 0.55 + progress * 0.48;
+      this.attackArcMat.opacity = (1 - progress) * 0.92;
+
+      if (this.hasIronJaws) {
+        // Snap wide open on wind-up lunge, then clamp shut with a heavy chomp!
+        const chompAngle =
+          progress < 0.36
+            ? THREE.MathUtils.lerp(0.08, 0.62, progress / 0.36)
+            : THREE.MathUtils.lerp(0.62, 0.03, Math.min(1, (progress - 0.36) / 0.24));
+        this.upperJawPivot.rotation.x = -chompAngle;
+        this.lowerJawPivot.rotation.x = chompAngle;
+      }
     } else {
       this.attackArcMesh.visible = false;
+      if (this.hasIronJaws) {
+        const idleGap = 0.06 + Math.sin(time * 3.4) * 0.025;
+        this.upperJawPivot.rotation.x = THREE.MathUtils.lerp(
+          this.upperJawPivot.rotation.x,
+          -idleGap,
+          Math.min(1, 10 * dt)
+        );
+        this.lowerJawPivot.rotation.x = THREE.MathUtils.lerp(
+          this.lowerJawPivot.rotation.x,
+          idleGap,
+          Math.min(1, 10 * dt)
+        );
+      }
     }
 
     // Smooth steering & acceleration
@@ -456,6 +815,17 @@ export class PlayerFish {
     const finFlutter = Math.sin(this.swimPhase * 0.85) * (0.15 + speedRatio * 0.18);
     this.leftFinPivot.rotation.y = finFlutter;
     this.rightFinPivot.rotation.y = -finFlutter;
+
+    // Expressive trailing sway on Catfish barbels/whiskers
+    if (this.appearance === 'catfish') {
+      for (const b of this.barbelPivots) {
+        const sweepBack = -b.side * Math.min(0.45, speedRatio * 0.25);
+        const turnSweep = -input.turn * 0.24;
+        const wiggle = Math.sin(this.swimPhase * 0.75 + b.side) * b.amp * (0.5 + speedRatio * 0.5);
+        b.pivot.rotation.y = b.baseYaw + sweepBack + turnSweep + wiggle;
+        b.pivot.rotation.z = Math.cos(this.swimPhase * 0.6 + b.side) * 0.08;
+      }
+    }
 
     this.group.rotation.y = this.heading;
 

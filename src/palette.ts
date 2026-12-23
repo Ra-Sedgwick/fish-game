@@ -83,8 +83,39 @@ export const PALETTE = {
   motorMetal: 0x383e4a,
   bobberRed: 0xe84855,
   attackArc: 0x4ef5e8,
+  ironArc: 0xe6f2ff,
   dangerTelegraph: 0xff4757,
   dangerCore: 0xff9f43,
+
+  // Gummy worm currency
+  gummyPink: 0xff3f8e,
+  gummyLime: 0x62f556,
+  gummyBlue: 0x24d2ff,
+  gummyYellow: 0xffe438,
+  gummyOrange: 0xff8a24,
+
+  // Sushi chef squid & pond-edge stall
+  squidCoral: 0xff6b8b,
+  squidCoralDark: 0xd9486b,
+  squidCream: 0xffd8e2,
+  chefWhite: 0xf7f5ee,
+  chefBand: 0xe84855,
+  noriDark: 0x1d2b25,
+  tunaRed: 0xf04456,
+  shackRoof: 0xe84b54,
+  shackWood: 0xc98a52,
+  shackWoodDark: 0x7a4b26,
+  lanternGlow: 0xffd166,
+
+  // Catfish skin & Iron Jaws upgrade
+  catfishTop: 0x3b4e66,
+  catfishMid: 0x627e91,
+  catfishBelly: 0xdbe2d4,
+  catfishFin: 0x2c3d50,
+  catfishWhisker: 0x90b0ba,
+  ironLight: 0xe2ecf5,
+  ironMid: 0x90a3b2,
+  ironDark: 0x465463,
 } as const;
 
 export type GradientAxis = 'x' | 'y' | 'z';

@@ -3,21 +3,22 @@
 ## Current State & Next Up
 
 ### Current State
-* **Status:** Pass 4 playable & visually verified (smooth look-ahead boat obstacle avoidance steering and articulated Dale/oar/rod/cast animations).
+* **Status:** Pass 5 playable & visually verified (Gummy Worms currency dropped by sunken boats, pond-edge Sushi Chef Squid shop, Tuna Maki Catfish transformation, and Iron Jaws `2×` bite upgrade).
 * **What Works:**
   * Octagonal low-poly diorama pond matching Tinh Hoang's flat-shaded gradient aesthetic ([ART_REFERENCE.md](./ART_REFERENCE.md)).
   * Animated translucent turquoise water surface, warm sandy pond bed, exposed boulders with foam rings & moss caps, tiered mint-emerald grass banks, segmented palms, confetti-leaf trees, bobbing lily pads with lotus blooms, drifting flat-bottomed clouds, and ambient floating leaf shards.
-  * Articulated marigold-orange player koi with smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, dash burst with cooldown, **basic lunge attack** (`Left Click` or `F` / `E`) with cyan shockwave arc, **5-HP health system** (knockback, invulnerability frames, color-coded HUD pips, `+1 HP` heal on golden pellets, belly-up death animation, and **Belly Up! Respawn modal** with animated 3D trophy vignette of Dale holding you on the line), and 5 growth stages (*Pond Fry* → *Pond Sovereign*).
-  * **Territorial Fisherman in a Boat** (`src/boat.ts`): wooden boat with red-and-white bow cooler, compact stern outboard motor (vintage striped cowling, tiller handle, steering pivot, spinning 3-blade propeller, and prop-wash wake), and an articulated Dale Gribble-inspired fisherman (orange trucker cap with visor & front patch, dark aviator sunglasses, unbuttoned maroon shirt over white undershirt, navy jeans, glowing cigarette with rising smoke puffs, 3-segment flexing fishing rod & 6-segment catenary fishing line). Navigates open pond channels via look-ahead tangential obstacle avoidance and turn-rate-damped heading (zero rock snagging or jitter). When the fish gets close, Dale twists toward the target, winds up overhead with a flexing rod and red/orange water telegraph ring, whips a parabolic lure slam that triggers damage on splashdown, and smoothly recovers/reels back. Still takes 3 hits to sink with wood splinters, hit recoil jolts, floating orange cap, `+3` bonus pellets, `Boats Sunk` counter, and respawn timer.
-  * **Adaptive Lo-Fi Ambient Web Audio Music** (`src/audio.ts`): slow, detuned Rhodes-style major-9th/7th chords with warm tape-filter rolloff, subtle vinyl/water noise bed, and hazy feedback delay that smoothly crossfades into brooding low-passed Phrygian/minor drones, muffled underwater heartbeat pulses, and sparse dark echoes during boat combat, plus organic water/wood/cast/hit/death SFX.
+  * Articulated player fish (`src/fish.ts`) — starts as a marigold-orange koi and can transform into a whiskered river **Catfish** (broad shovel head, 6 animated barbels, forked tail) via **Tuna Maki**, plus mount gleaming chomping **Iron Jaws** (`2×` bite damage & extended reach). Smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, dash burst with cooldown, lunge attack (`Left Click` or `F`), **5-HP health system** (knockback, invulnerability frames, color-coded HUD pips, `+1 HP` heal on golden pellets, belly-up death animation, and **Belly Up! Respawn modal** with animated 3D trophy vignette reflecting your Catfish/Iron Jaws gear), and 5 growth stages (*Pond Fry* → *Pond Sovereign*).
+  * **Territorial Fisherman in a Boat** (`src/boat.ts`): wooden boat with red-and-white bow cooler, compact stern outboard motor (vintage striped cowling, tiller handle, steering pivot, spinning 3-blade propeller, and prop-wash wake), and an articulated Dale Gribble-inspired fisherman (orange trucker cap, aviator sunglasses, maroon overshirt, glowing cigarette with rising smoke puffs, 3-segment flexing rod & 6-segment catenary line). Navigates via look-ahead tangential obstacle avoidance and turn-rate-damped heading. Sinking the boat bursts **3 collectible wriggling Gummy Worms** (`src/worms.ts`) into the pond alongside `+3` bonus pellets and a respawn timer.
+  * **Chef Tako's Sushi Stall** (`src/shop.ts`): wooden pier shack on the North-East pond shoreline with striped red/white awning, swaying glowing lanterns, Tuna Maki & Iron Jaws counter displays, glowing dock interaction ring, and an animated **Sushi Chef Squid** NPC (white chef toque, red headband, waving & knife-chopping tentacles). Spend **Gummy Worms** on **Tuna Maki** (`3` worms, unlocks/toggles Catfish form) and **Iron Jaws** (`6` worms, doubles bite damage to `2`).
+  * **Adaptive Lo-Fi Ambient Web Audio Music & Punchy SFX** (`src/audio.ts`): slow, detuned Rhodes-style major-9th/7th chords crossfading smoothly into brooding Phrygian/minor drones and underwater heartbeat pulses in combat, paired with a dedicated dry SFX bus, master limiter, and crisp water/wood/reel/metallic/gummy/shop SFX.
   * 4 ambient cyan-to-lime companion minnows, respawning golden pellets, ripple/splash/splinter VFX, and third-person follow/orbit camera.
 
 ### TODO List (Next Up)
 1. [x] **Refine enemy mechanics & animations:** Fix the fisherman's boat getting hung up on pond rocks/obstacles and jittering (smooth obstacle avoidance / steering pathing), and polish the fisherman's wind-up, casting, and attack animations so they feel fluid and expressive rather than crude.
-2. [ ] **Add currency — Gummy Worms:** Reward the player with collectible/awarded **Gummy Worms** after defeating and sinking a fisherman's boat (with HUD counter and juicy drop/pickup feedback).
-3. [ ] **Sushi Chef Squid Item Shop:** Add an in-pond item shop run by a low-poly **sushi chef squid** where players spend Gummy Worms on upgrades:
-   * A new unlockable **fish skin / visual look**.
-   * **Metal Jaws** attack upgrade (new visual jaws + stronger/upgraded bite attack).
+2. [x] **Add currency — Gummy Worms:** Reward the player with collectible/awarded **Gummy Worms** after defeating and sinking a fisherman's boat (with HUD counter and juicy drop/pickup feedback).
+3. [x] **Sushi Chef Squid Item Shop:** Add an in-pond item shop run by a low-poly **sushi chef squid** where players spend Gummy Worms on upgrades:
+   * A new unlockable **fish skin / visual look** (**Tuna Maki** → Catfish form).
+   * **Metal/Iron Jaws** attack upgrade (visible chomping steel jaws + `2×` bite damage & extended reach).
 
 ### Future Backlog Ideas
 * [ ] Leaping out of the water (arcing jump on dash or dedicated jump key with splashdown).
@@ -29,6 +30,16 @@
 ---
 
 ## Milestones
+
+### 2026-12-23 — Pass 5: Gummy Worms Currency & Chef Tako's Sushi Stall
+* **Built:**
+  * Added **Gummy Worms** currency (`src/worms.ts`): sinking a fisherman's boat bursts `3` animated low-poly bi-color wriggling gummy worms into the pond that bounce onto the water, magnetize when swimming nearby, increment the HUD `Worms` counter, and persist across respawns.
+  * Added **Chef Tako's Sushi Stall** (`src/shop.ts`) on wooden pier stilts along the North-East pond edge: striped coral/cream awning, swaying warm chochin lanterns, counter displays of Tuna Maki & miniature Iron Jaws, glowing dock interaction ring, and an animated **Sushi Chef Squid** NPC (tall white toque, red hachimaki headband, waving & knife-chopping tentacles).
+  * Added **Tuna Maki** (`3` Worms) in `src/fish.ts` & `src/trophyScene.ts`: unlocks and toggles a full low-poly **Catfish** form (broad shovel head, 6 trailing animated whiskers/barbels, slate-blue gradient, forked tail), reflected both in-pond and on the 3D trophy death screen.
+  * Added **Iron Jaws** (`6` Worms) in `src/fish.ts`, `src/boat.ts`, `src/trophyScene.ts`, & `src/audio.ts`: bolts gleaming chomping steel jaws onto either fish form, doubles bite damage (`1` → `2`), extends lunge reach, and adds metallic jaw-snap/crunch VFX & SFX.
+  * Added interactive dock prompt (`E` / click), shop modal UI (`src/main.ts`, `src/style.css`), and safe shopping pause so Dale never attacks while browsing.
+* **Bugs Caught in Live Verification:**
+  * Moved `.toast` downward (`top: 90px` → `108px`) so toast banners never clip the bottom edge of the expanded top-left stat card.
 
 ### 2026-12-23 — Pass 4: Smooth Boat Obstacle Avoidance & Expressive Fisherman Animations
 * **Built:**

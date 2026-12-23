@@ -806,7 +806,8 @@ export class FishermanBoat {
   public tryDamage(
     attackerPos: THREE.Vector3,
     attackHeading: number,
-    reachRadius: number
+    reachRadius: number,
+    damage = 1
   ): BoatDamageResult {
     const noHit: BoatDamageResult = { hit: false, sunk: false, impactX: 0, impactZ: 0 };
     if (!this.isTargetable || this.hitCooldown > 0) return noHit;
@@ -818,17 +819,18 @@ export class FishermanBoat {
 
     if (dist > hitDist) return noHit;
 
-    this.hp = Math.max(0, this.hp - 1);
+    this.hp = Math.max(0, this.hp - damage);
     this.hitCooldown = 0.52;
-    this.hitFlashTimer = 0.2;
-    this.rockImpulse = 0.42;
-    this.hitJolt = 1.0;
+    this.hitFlashTimer = 0.22;
+    this.rockImpulse = damage > 1 ? 0.58 : 0.42;
+    this.hitJolt = damage > 1 ? 1.25 : 1.0;
 
     // Knock the boat gently away from the impact direction
     const pushX = this.group.position.x - attackerPos.x;
     const pushZ = this.group.position.z - attackerPos.z;
     const pushLen = Math.max(0.01, Math.hypot(pushX, pushZ));
-    this.recoilVel.set((pushX / pushLen) * 3.6, 0, (pushZ / pushLen) * 3.6);
+    const pushMag = damage > 1 ? 4.4 : 3.6;
+    this.recoilVel.set((pushX / pushLen) * pushMag, 0, (pushZ / pushLen) * pushMag);
 
     const impactX = THREE.MathUtils.lerp(this.group.position.x, snoutX, 0.5);
     const impactZ = THREE.MathUtils.lerp(this.group.position.z, snoutZ, 0.5);

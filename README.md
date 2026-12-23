@@ -23,8 +23,9 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
 | Input | Action |
 | --- | --- |
 | `W` / `A` / `S` / `D` or Arrow Keys | Swim forward, reverse, and steer |
-| `Left Click` or `F` / `E` | Basic lunge attack (ram & sink the fisherman's boat) |
+| `Left Click` or `F` | Basic lunge / Iron Jaws bite attack (ram & sink the fisherman's boat) |
 | `Space` or `Shift` | Dash burst with wake ripples & splash |
+| `E` or Click Dock Prompt | Open / close Chef Tako's Sushi Stall when near the pond-edge dock |
 | Left-Click + Drag | Orbit camera around the pond |
 | Mouse Wheel | Zoom camera in / out |
 | `Enter` / `Space` / `R` | Respawn after reaching 0 HP |
@@ -40,8 +41,10 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
     ├── main.ts        # Scene setup, lighting, HUD, input, progression & main loop
     ├── palette.ts     # Centralized color tokens & vertex-color gradient helpers
     ├── pond.ts        # Octagonal diorama pond, banks, trees, rocks, lily pads, water & clouds
-    ├── fish.ts        # Player koi geometry, swimming, lunge attack, health/death & minnows
-    ├── boat.ts        # Dale-inspired fisherman, patrol, territorial lure attack & sinking
+    ├── fish.ts        # Player koi & catfish models, Iron Jaws upgrade, swimming, combat & minnows
+    ├── boat.ts        # Dale-inspired fisherman, outboard boat steering, cast attack & sinking
+    ├── shop.ts        # Pond-edge Sushi Chef Squid shack, dock zone & animated NPC
+    ├── worms.ts       # Collectible wriggling Gummy Worm currency drops from sunken boats
     ├── trophyScene.ts # Animated 3D trophy-catch fisherman vignette for the Belly Up! death screen
     ├── pellets.ts     # Collectible golden pellets & safe-location spawner
     ├── effects.ts     # Expanding water ripples, splash droplets & wood splinter particles

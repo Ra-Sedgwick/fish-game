@@ -300,24 +300,52 @@ export class PondAudio {
     this.playPitchSweep(now, 0.16, 180, 360, 'sine', 0.14);
   }
 
-  public playAttack(): void {
+  public playAttack(ironJaws = false): void {
     if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
     // Crisp tail-whip hydro slash + snappy forward lunge pop
-    this.playWaterWhoosh(now, 0.2, 1650, 0.32, true);
+    this.playWaterWhoosh(now, 0.2, ironJaws ? 1950 : 1650, ironJaws ? 0.38 : 0.32, true);
     this.playPitchSweep(now, 0.13, 240, 560, 'triangle', 0.22);
+    if (ironJaws) {
+      // Heavy metallic steel jaw snap right at bite closure
+      this.playPitchSweep(now + 0.06, 0.075, 1650, 420, 'sawtooth', 0.24, 2400);
+      this.playPitchSweep(now + 0.065, 0.06, 980, 290, 'triangle', 0.28);
+    }
   }
 
-  public playBoatHit(): void {
+  public playBoatHit(ironJaws = false): void {
     if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
 
     // Punchy hollow wooden hull thud
-    this.playPitchSweep(now, 0.2, 195, 62, 'sine', 0.46);
+    this.playPitchSweep(now, 0.22, ironJaws ? 225 : 195, 56, 'sine', ironJaws ? 0.56 : 0.46);
     // Mid-frequency woody knock resonance so it cuts right through combat drones
-    this.playPitchSweep(now, 0.09, 540, 220, 'triangle', 0.3);
+    this.playPitchSweep(now, 0.1, ironJaws ? 680 : 540, 210, 'triangle', ironJaws ? 0.38 : 0.3);
     // Crisp splintering wood crunch burst
-    this.playWaterWhoosh(now, 0.15, 2200, 0.36, true);
+    this.playWaterWhoosh(now, 0.17, ironJaws ? 2600 : 2200, ironJaws ? 0.44 : 0.36, true);
+    if (ironJaws) {
+      // Metallic bite clang overtone
+      this.playPitchSweep(now, 0.14, 1480, 620, 'triangle', 0.22);
+    }
+  }
+
+  public playWormCollect(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Bouncy gummy pop + cheerful candy sparkle
+    this.playPitchSweep(now, 0.11, 320, 760, 'sine', 0.26);
+    this.playDryAndWetKey(659.25, now + 0.04, 0.42, 0.17, 2200);
+    this.playDryAndWetKey(880.0, now + 0.11, 0.5, 0.17, 2400);
+  }
+
+  public playShopPurchase(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Crisp upbeat sushi-stall pentatonic chime
+    this.playDryAndWetKey(523.25, now, 0.5, 0.18, 2200);
+    this.playDryAndWetKey(659.25, now + 0.08, 0.55, 0.18, 2300);
+    this.playDryAndWetKey(783.99, now + 0.16, 0.65, 0.2, 2400);
+    this.playDryAndWetKey(1046.5, now + 0.24, 0.95, 0.22, 2600);
   }
 
   public playBoatSink(): void {
