@@ -13,17 +13,74 @@ export interface SwimInput {
 
 export interface FishStage {
   name: string;
+  catfishName: string;
   scale: number;
   minScore: number;
 }
 
 export const FISH_STAGES: FishStage[] = [
-  { name: 'Pond Fry', scale: 1.08, minScore: 0 },
-  { name: 'Sunburst Koi', scale: 1.26, minScore: 5 },
-  { name: 'Lotus Dart', scale: 1.44, minScore: 12 },
-  { name: 'Golden Carp', scale: 1.64, minScore: 22 },
-  { name: 'Pond Sovereign', scale: 1.85, minScore: 35 },
+  { name: 'Pond Fry', catfishName: 'Whisker Fry', scale: 1.08, minScore: 0 },
+  { name: 'Sunburst Koi', catfishName: 'River Catfish', scale: 1.26, minScore: 5 },
+  { name: 'Lotus Dart', catfishName: 'Mud Stalker', scale: 1.44, minScore: 12 },
+  { name: 'Golden Carp', catfishName: 'Channel Titan', scale: 1.64, minScore: 22 },
+  { name: 'Pond Sovereign', catfishName: 'Abyssal Catfish', scale: 1.85, minScore: 35 },
 ];
+
+export function getFishStageName(stageIndex: number, appearance: FishAppearance): string {
+  const stage = FISH_STAGES[THREE.MathUtils.clamp(stageIndex, 0, FISH_STAGES.length - 1)];
+  return appearance === 'catfish' ? stage.catfishName : stage.name;
+}
+
+/**
+ * Builds a smooth, rounded low-poly U-arch (horseshoe) steel jaw plate with beveled
+ * corners so Iron Jaws hug the curved contour of the fish snout instead of looking boxy.
+ */
+export function createRoundedJawArchGeometry(
+  outerRx: number,
+  outerRz: number,
+  rimWidth: number,
+  thickness: number
+): THREE.BufferGeometry {
+  const innerRx = Math.max(0.03, outerRx - rimWidth);
+  const innerRz = Math.max(0.03, outerRz - rimWidth * 0.92);
+  const steps = 10;
+
+  const shape = new THREE.Shape();
+  // Outer rounded semi-elliptical horseshoe curve from left (-X) around snout (+Y -> +Z) to right (+X)
+  for (let i = 0; i <= steps; i++) {
+    const a = Math.PI - (i / steps) * Math.PI;
+    const x = Math.cos(a) * outerRx;
+    const y = Math.sin(a) * outerRz;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  // Smooth inner horseshoe return curve
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI;
+    const x = Math.cos(a) * innerRx;
+    const y = Math.sin(a) * innerRz;
+    shape.lineTo(x, y);
+  }
+  shape.closePath();
+
+  const bevel = Math.min(0.022, thickness * 0.34);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.015, thickness - bevel * 2),
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1,
+    curveSegments: 8,
+  });
+  // Rotate so 2D +Y maps to 3D +Z (snout forward) and center vertically on Y = 0
+  geo.rotateX(Math.PI / 2);
+  geo.center();
+  // Re-align back hinge edge near Z = 0 so the arch extends cleanly forward along +Z
+  geo.computeBoundingBox();
+  const minZ = geo.boundingBox!.min.z;
+  geo.translate(0, 0, -minZ);
+  return geo;
+}
 
 export class PlayerFish {
   public readonly group = new THREE.Group();
@@ -460,69 +517,62 @@ export class PlayerFish {
     });
     this.flashMaterials.push(steelMat, plateMat);
 
-    this.ironJawsGroup.position.set(0, -0.02, 0.62);
+    this.ironJawsGroup.position.set(0, -0.02, 0.56);
 
-    // Side hinge rivets bolted onto the cheeks
+    // Rounded side hinge rivets bolted onto the cheeks
     for (const side of [-1, 1]) {
-      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 6), boltMat);
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.08, 8), boltMat);
       hinge.rotation.z = Math.PI / 2;
-      hinge.position.set(side * 0.24, 0, -0.06);
+      hinge.position.set(side * 0.24, 0, 0.02);
       this.ironJawsGroup.add(hinge);
     }
 
-    // Upper steel jaw plate + downward-pointing jagged iron fangs
-    this.upperJawPivot.position.set(0, 0.04, -0.02);
+    // Upper rounded horseshoe steel jaw rim + curved row of gleaming iron fangs
+    this.upperJawPivot.position.set(0, 0.04, 0.0);
     const upperPlateGeo = applyVertexGradient(
-      new THREE.BoxGeometry(0.46, 0.1, 0.34),
+      createRoundedJawArchGeometry(0.25, 0.36, 0.11, 0.085),
       PALETTE.ironDark,
       PALETTE.ironMid,
       'y',
       0.03
     );
     const upperPlate = new THREE.Mesh(upperPlateGeo, plateMat);
-    upperPlate.position.set(0, 0.05, 0.15);
+    upperPlate.position.set(0, 0.045, 0.0);
     upperPlate.castShadow = true;
     this.upperJawPivot.add(upperPlate);
 
-    const upperToothCoords = [
-      { x: -0.17, z: 0.18, h: 0.14 },
-      { x: -0.09, z: 0.28, h: 0.17 },
-      { x: 0.0, z: 0.31, h: 0.15 },
-      { x: 0.09, z: 0.28, h: 0.17 },
-      { x: 0.17, z: 0.18, h: 0.14 },
-    ];
-    for (const tc of upperToothCoords) {
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.042, tc.h, 4), steelMat);
+    const upperToothAngles = [-1.08, -0.54, 0, 0.54, 1.08];
+    for (let i = 0; i < upperToothAngles.length; i++) {
+      const a = upperToothAngles[i];
+      const h = i === 1 || i === 3 ? 0.17 : i === 2 ? 0.15 : 0.135;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.042, h, 5), steelMat);
       tooth.rotation.x = Math.PI;
-      tooth.position.set(tc.x, -tc.h * 0.32, tc.z);
+      tooth.position.set(Math.sin(a) * 0.21, -h * 0.28, Math.cos(a) * 0.31);
       tooth.castShadow = true;
       this.upperJawPivot.add(tooth);
     }
     this.ironJawsGroup.add(this.upperJawPivot);
 
-    // Lower steel jaw plate + upward-pointing jagged iron fangs
-    this.lowerJawPivot.position.set(0, -0.05, -0.02);
+    // Lower rounded horseshoe steel jaw rim + curved row of upward-pointing iron fangs
+    this.lowerJawPivot.position.set(0, -0.05, 0.0);
     const lowerPlateGeo = applyVertexGradient(
-      new THREE.BoxGeometry(0.44, 0.09, 0.32),
+      createRoundedJawArchGeometry(0.235, 0.33, 0.1, 0.08),
       PALETTE.ironDark,
       PALETTE.ironMid,
       'y',
       0.03
     );
     const lowerPlate = new THREE.Mesh(lowerPlateGeo, plateMat);
-    lowerPlate.position.set(0, -0.045, 0.14);
+    lowerPlate.position.set(0, -0.042, 0.0);
     lowerPlate.castShadow = true;
     this.lowerJawPivot.add(lowerPlate);
 
-    const lowerToothCoords = [
-      { x: -0.14, z: 0.2, h: 0.14 },
-      { x: -0.05, z: 0.28, h: 0.15 },
-      { x: 0.05, z: 0.28, h: 0.15 },
-      { x: 0.14, z: 0.2, h: 0.14 },
-    ];
-    for (const tc of lowerToothCoords) {
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.04, tc.h, 4), steelMat);
-      tooth.position.set(tc.x, tc.h * 0.32, tc.z);
+    const lowerToothAngles = [-0.88, -0.32, 0.32, 0.88];
+    for (let i = 0; i < lowerToothAngles.length; i++) {
+      const a = lowerToothAngles[i];
+      const h = i === 1 || i === 2 ? 0.155 : 0.135;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.039, h, 5), steelMat);
+      tooth.position.set(Math.sin(a) * 0.195, h * 0.28, Math.cos(a) * 0.285);
       tooth.castShadow = true;
       this.lowerJawPivot.add(tooth);
     }
@@ -542,7 +592,7 @@ export class PlayerFish {
 
     // Fit Iron Jaws snugly to the broader catfish snout vs tapered koi snout
     this.ironJawsGroup.scale.set(isCatfish ? 1.24 : 1.0, isCatfish ? 0.94 : 1.0, 1.0);
-    this.ironJawsGroup.position.set(0, isCatfish ? -0.04 : -0.02, isCatfish ? 0.65 : 0.62);
+    this.ironJawsGroup.position.set(0, isCatfish ? -0.04 : -0.02, isCatfish ? 0.6 : 0.56);
   }
 
   public setIronJaws(enabled: boolean): void {

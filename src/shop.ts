@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
+import { createRoundedJawArchGeometry } from './fish';
 import type { PondObstacle } from './pond';
 
 /**
@@ -18,6 +19,7 @@ export class SushiShop {
   private readonly squidHeadPivot = new THREE.Group();
   private readonly waveTentaclePivot = new THREE.Group();
   private readonly knifeTentaclePivot = new THREE.Group();
+  private readonly sideTentacles: { pivot: THREE.Group; side: number }[] = [];
   private readonly lowerTentacles: THREE.Group[] = [];
   private readonly lanterns: THREE.Group[] = [];
   private readonly zoneRing: THREE.Mesh;
@@ -339,17 +341,18 @@ export class SushiShop {
     });
 
     const displayJaws = new THREE.Group();
-    displayJaws.position.set(0.7, 1.29, 0.68);
+    displayJaws.position.set(0.7, 1.29, 0.6);
     displayJaws.rotation.y = -0.25;
+    const displayArchGeo = createRoundedJawArchGeometry(0.15, 0.21, 0.068, 0.05);
     for (const sign of [-1, 1]) {
-      const arch = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.2), darkIronMat);
-      arch.position.y = sign * 0.065;
+      const arch = new THREE.Mesh(displayArchGeo, darkIronMat);
+      arch.position.y = sign * 0.055;
       arch.rotation.x = sign * -0.18;
       displayJaws.add(arch);
 
-      for (let t = -1; t <= 1; t++) {
-        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 4), ironMat);
-        tooth.position.set(t * 0.08, sign * 0.02, 0.08);
+      for (const a of [-0.82, 0, 0.82]) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.085, 5), ironMat);
+        tooth.position.set(Math.sin(a) * 0.125, sign * 0.015, Math.cos(a) * 0.18);
         tooth.rotation.x = sign > 0 ? Math.PI : 0;
         displayJaws.add(tooth);
       }
@@ -547,6 +550,47 @@ export class SushiShop {
     blade.castShadow = true;
     this.knifeTentaclePivot.add(blade);
     this.squidGroup.add(this.knifeTentaclePivot);
+
+    // Extra expressive pair of side tentacles (one more on each side!)
+    for (const side of [-1, 1]) {
+      const sidePivot = new THREE.Group();
+      sidePivot.position.set(side * 0.29, 0.23, 0.05);
+
+      const upperSeg = new THREE.Mesh(
+        applyVertexGradient(
+          new THREE.CylinderGeometry(0.048, 0.074, 0.42, 5),
+          PALETTE.squidCoralDark,
+          PALETTE.squidCoral,
+          'y',
+          0.04
+        ),
+        squidMat
+      );
+      upperSeg.rotation.z = side * -1.18;
+      upperSeg.rotation.y = side * -0.28;
+      upperSeg.position.set(side * 0.19, -0.05, 0.06);
+      upperSeg.castShadow = true;
+      sidePivot.add(upperSeg);
+
+      const curlTip = new THREE.Mesh(
+        applyVertexGradient(
+          new THREE.ConeGeometry(0.048, 0.34, 5),
+          PALETTE.squidCoral,
+          PALETTE.squidCream,
+          'y',
+          0.04
+        ),
+        squidMat
+      );
+      curlTip.rotation.z = side * -0.52;
+      curlTip.rotation.x = 0.25;
+      curlTip.position.set(side * 0.43, 0.03, 0.14);
+      curlTip.castShadow = true;
+      sidePivot.add(curlTip);
+
+      this.squidGroup.add(sidePivot);
+      this.sideTentacles.push({ pivot: sidePivot, side });
+    }
   }
 
   public update(dt: number, time: number, playerPos: THREE.Vector3, playerAlive: boolean): boolean {
@@ -571,6 +615,13 @@ export class SushiShop {
 
     // Rhythmic little sushi-chopping motion with the knife tentacle
     this.knifeTentaclePivot.rotation.x = Math.sin(time * 4.5) * 0.14 - 0.08;
+
+    // Expressive sway on the extra mid-side tentacles
+    for (const st of this.sideTentacles) {
+      const rate = 3.0 + this.excitement * 4.2;
+      st.pivot.rotation.z = Math.sin(time * rate + st.side) * (0.18 + this.excitement * 0.16);
+      st.pivot.rotation.y = Math.cos(time * (rate * 0.75) + st.side) * 0.18;
+    }
 
     // Gentle sway on lower tentacles
     for (let i = 0; i < this.lowerTentacles.length; i++) {

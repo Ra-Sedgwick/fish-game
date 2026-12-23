@@ -39,7 +39,9 @@
   * Added **Iron Jaws** (`6` Worms) in `src/fish.ts`, `src/boat.ts`, `src/trophyScene.ts`, & `src/audio.ts`: bolts gleaming chomping steel jaws onto either fish form, doubles bite damage (`1` → `2`), extends lunge reach, and adds metallic jaw-snap/crunch VFX & SFX.
   * Added interactive dock prompt (`E` / click), shop modal UI with an animated 3D **Chef Tako portrait vignette** (`src/shopPortraitScene.ts`, with celebratory hop & sparkle bursts on purchase), an expandable top-right **Debug Menu** (switch Koi/Catfish, toggle Iron Jaws, add Pellets & Gummy Worms; gated behind `SHOW_DEBUG_MENU` in `src/main.ts`), and safe shopping pause so Dale never attacks while browsing.
 * **Bugs Caught in Live Verification:**
-  * Moved `.toast` downward (`top: 90px` → `108px`) so toast banners never clip the bottom edge of the expanded top-left stat card.
+  * Moved `.toast` downward (`top: 90px` → `108px`) so toast banners never clip the bottom edge of the expanded top-left stat card, and positioned `.debug-panel` absolutely below the toggle so expanding Debug never clips the top-right bar on narrower viewports.
+  * Added dedicated Catfish stage names (`Whisker Fry` → `River Catfish` → `Mud Stalker` → `Channel Titan` → `Abyssal Catfish`) so HUD/toast/death-screen text never refers to `Koi` when playing as Catfish.
+  * Replaced rectangular Iron Jaws boxes with beveled rounded U-arch horseshoe plates (`createRoundedJawArchGeometry`) across the player fish, trophy fish, counter props, and shop SVG icon, and added an extra articulated pair of curling side tentacles (one per side) to Chef Tako in both the pond stall and 3D shop portrait.
 
 ### 2026-12-23 — Pass 4: Smooth Boat Obstacle Avoidance & Expressive Fisherman Animations
 * **Built:**

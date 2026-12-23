@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
-import type { FishAppearance } from './fish';
+import { createRoundedJawArchGeometry, type FishAppearance } from './fish';
 
 interface DripParticle {
   mesh: THREE.Mesh;
@@ -597,9 +597,9 @@ export class TrophyCatchScene {
     catDorsal.rotation.x = -0.45;
     catfishGroup.add(catDorsal);
 
-    // Optional Iron Jaws clamped onto the caught trophy fish's snout
+    // Optional rounded Iron Jaws clamped onto the caught trophy fish's snout
     const ironJaws = new THREE.Group();
-    ironJaws.position.set(0, -0.02, 0.52);
+    ironJaws.position.set(0, -0.02, 0.46);
     ironJaws.visible = false;
     const ironMat = createLowPolyMaterial({
       color: PALETTE.ironLight,
@@ -611,13 +611,14 @@ export class TrophyCatchScene {
       roughness: 0.35,
       metalness: 0.65,
     });
+    const archGeo = createRoundedJawArchGeometry(0.2, 0.28, 0.085, 0.068);
     for (const sign of [-1, 1]) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.075, 0.24), plateMat);
-      plate.position.set(0, sign * 0.07, 0.08);
+      const plate = new THREE.Mesh(archGeo, plateMat);
+      plate.position.set(0, sign * 0.065, 0);
       ironJaws.add(plate);
-      for (const tx of [-0.11, 0, 0.11]) {
-        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.11, 4), ironMat);
-        tooth.position.set(tx, sign * 0.01, 0.18);
+      for (const a of [-0.82, 0, 0.82]) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.11, 5), ironMat);
+        tooth.position.set(Math.sin(a) * 0.16, sign * 0.01, Math.cos(a) * 0.24);
         tooth.rotation.x = sign > 0 ? Math.PI : 0;
         ironJaws.add(tooth);
       }

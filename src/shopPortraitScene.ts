@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE, applyVertexGradient, createLowPolyMaterial } from './palette';
+import { createRoundedJawArchGeometry } from './fish';
 
 interface SparkleShard {
   mesh: THREE.Mesh;
@@ -23,6 +24,7 @@ export class ShopPortraitScene {
   private headPivot: THREE.Group | null = null;
   private waveArmPivot: THREE.Group | null = null;
   private knifeArmPivot: THREE.Group | null = null;
+  private sideTentacles: { pivot: THREE.Group; side: number }[] = [];
   private lowerTentacles: THREE.Group[] = [];
   private lanternPivot: THREE.Group | null = null;
   private displayJaws: THREE.Group | null = null;
@@ -254,7 +256,7 @@ export class ShopPortraitScene {
     scene.add(jawStand);
 
     const jawsGroup = new THREE.Group();
-    jawsGroup.position.set(0.92, 0.67, 0.54);
+    jawsGroup.position.set(0.92, 0.67, 0.45);
     jawsGroup.rotation.y = -0.35;
     const ironMat = createLowPolyMaterial({
       color: PALETTE.ironLight,
@@ -266,14 +268,15 @@ export class ShopPortraitScene {
       roughness: 0.38,
       metalness: 0.65,
     });
+    const displayArchGeo = createRoundedJawArchGeometry(0.165, 0.23, 0.072, 0.056);
     for (const sign of [-1, 1]) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.22), darkIronMat);
-      plate.position.y = sign * 0.07;
+      const plate = new THREE.Mesh(displayArchGeo, darkIronMat);
+      plate.position.y = sign * 0.062;
       plate.rotation.x = sign * -0.2;
       jawsGroup.add(plate);
-      for (const tx of [-0.09, 0, 0.09]) {
-        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.1, 4), ironMat);
-        tooth.position.set(tx, sign * 0.015, 0.09);
+      for (const a of [-0.82, 0, 0.82]) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.1, 5), ironMat);
+        tooth.position.set(Math.sin(a) * 0.135, sign * 0.015, Math.cos(a) * 0.195);
         tooth.rotation.x = sign > 0 ? Math.PI : 0;
         jawsGroup.add(tooth);
       }
@@ -453,6 +456,47 @@ export class ShopPortraitScene {
     squid.add(knifeArmPivot);
     this.knifeArmPivot = knifeArmPivot;
 
+    // Extra expressive pair of side tentacles (one more on each side!)
+    for (const side of [-1, 1]) {
+      const sidePivot = new THREE.Group();
+      sidePivot.position.set(side * 0.33, 0.27, 0.06);
+
+      const upperSeg = new THREE.Mesh(
+        applyVertexGradient(
+          new THREE.CylinderGeometry(0.054, 0.082, 0.46, 5),
+          PALETTE.squidCoralDark,
+          PALETTE.squidCoral,
+          'y',
+          0.04
+        ),
+        squidMat
+      );
+      upperSeg.rotation.z = side * -1.16;
+      upperSeg.rotation.y = side * -0.26;
+      upperSeg.position.set(side * 0.21, -0.05, 0.07);
+      upperSeg.castShadow = true;
+      sidePivot.add(upperSeg);
+
+      const curlTip = new THREE.Mesh(
+        applyVertexGradient(
+          new THREE.ConeGeometry(0.054, 0.38, 5),
+          PALETTE.squidCoral,
+          PALETTE.squidCream,
+          'y',
+          0.04
+        ),
+        squidMat
+      );
+      curlTip.rotation.z = side * -0.48;
+      curlTip.rotation.x = 0.22;
+      curlTip.position.set(side * 0.48, 0.04, 0.15);
+      curlTip.castShadow = true;
+      sidePivot.add(curlTip);
+
+      squid.add(sidePivot);
+      this.sideTentacles.push({ pivot: sidePivot, side });
+    }
+
     this.sparkleGeo = new THREE.OctahedronGeometry(0.06, 0);
   }
 
@@ -488,6 +532,11 @@ export class ShopPortraitScene {
     }
     if (this.knifeArmPivot) {
       this.knifeArmPivot.rotation.x = Math.sin(t * 5.2) * 0.16 - 0.08;
+    }
+    for (const st of this.sideTentacles) {
+      const rate = 3.4 + celeb * 6.5;
+      st.pivot.rotation.z = Math.sin(t * rate + st.side) * (0.2 + celeb * 0.22);
+      st.pivot.rotation.y = Math.cos(t * (rate * 0.7) + st.side) * 0.16;
     }
     for (let i = 0; i < this.lowerTentacles.length; i++) {
       this.lowerTentacles[i].rotation.x = Math.sin(t * 3.6 + i * 1.1) * 0.16;

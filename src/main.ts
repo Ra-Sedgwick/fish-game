@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import './style.css';
 import { PALETTE } from './palette';
 import { createPondEnvironment, type PondObstacle } from './pond';
-import { AmbientMinnow, FISH_STAGES, PlayerFish, type SwimInput } from './fish';
+import {
+  AmbientMinnow,
+  FISH_STAGES,
+  PlayerFish,
+  getFishStageName,
+  type SwimInput,
+} from './fish';
 import { FishermanBoat } from './boat';
 import { TrophyCatchScene } from './trophyScene';
 import { ShopPortraitScene } from './shopPortraitScene';
@@ -257,10 +263,10 @@ shopOverlay.innerHTML = `
       <div class="shop-item">
         <div class="shop-item-icon">
           <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
-            <path d="M5 12H29V16L25 13L21 17L17 13L13 17L9 13L5 16V12Z" fill="#e2ecf5"/>
-            <path d="M5 22H29V18L25 21L21 17L17 21L13 17L9 21L5 18V22Z" fill="#90a3b2"/>
-            <rect x="4" y="10" width="26" height="3" rx="1.5" fill="#465463"/>
-            <rect x="4" y="21" width="26" height="3" rx="1.5" fill="#465463"/>
+            <path d="M5 15C5 8.5 10.2 5.5 17 5.5C23.8 5.5 29 8.5 29 15H25L22.5 12L20 15.5L17 12L14 15.5L11.5 12L9 15H5Z" fill="#e2ecf5"/>
+            <path d="M5 19C5 25.5 10.2 28.5 17 28.5C23.8 28.5 29 25.5 29 19H25L22.5 22L20 18.5L17 22L14 18.5L11.5 22L9 19H5Z" fill="#90a3b2"/>
+            <path d="M5.5 13.5C6.8 8.8 11.2 6.2 17 6.2C22.8 6.2 27.2 8.8 28.5 13.5" stroke="#465463" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M5.5 20.5C6.8 25.2 11.2 27.8 17 27.8C22.8 27.8 27.2 25.2 28.5 20.5" stroke="#465463" stroke-width="2.4" stroke-linecap="round"/>
           </svg>
         </div>
         <div class="shop-item-info">
@@ -382,11 +388,21 @@ function refreshPlayerHpHud(): void {
   }
 }
 
+let score = 0;
+let boatsSunk = 0;
+let currentStageIndex = 0;
+let combatMemoryTimer = 0;
+let combatIntensity = 0;
+
 let wormCount = 0;
 let ownsTunaMaki = false;
 let ownsIronJaws = false;
 let shopOpen = false;
 let nearShop = false;
+
+function refreshStageText(): void {
+  stageEl.textContent = getFishStageName(currentStageIndex, playerFish.appearance);
+}
 
 function refreshDebugUi(): void {
   const isCatfish = playerFish.appearance === 'catfish';
@@ -394,6 +410,7 @@ function refreshDebugUi(): void {
   dbgFishCatfishBtn.classList.toggle('active', isCatfish);
   dbgJawsToggleBtn.classList.toggle('active', playerFish.hasIronJaws);
   dbgJawsToggleBtn.textContent = playerFish.hasIronJaws ? 'On (2 DMG)' : 'Off (1 DMG)';
+  refreshStageText();
 }
 
 function refreshShopUi(): void {
@@ -536,7 +553,7 @@ function showRespawnPrompt(): void {
   setShopOpen(false);
   deadPelletsEl.textContent = String(score);
   deadSunkEl.textContent = String(boatsSunk);
-  deadStageEl.textContent = FISH_STAGES[currentStageIndex].name;
+  deadStageEl.textContent = getFishStageName(currentStageIndex, playerFish.appearance);
   respawnOverlay.classList.add('visible');
   trophyScene.show(
     FISH_STAGES[currentStageIndex].scale,
@@ -556,7 +573,7 @@ function respawnPlayer(): void {
   combatMemoryTimer = 0;
   scoreEl.textContent = '0';
   sunkEl.textContent = '0';
-  stageEl.textContent = FISH_STAGES[0].name;
+  refreshStageText();
   playerFish.respawn();
   boat.resetForNewRun();
   refreshPlayerHpHud();
@@ -656,12 +673,6 @@ function readInput(): SwimInput {
 // =============================================================================
 // 6. Progression, Combat State & Main Loop
 // =============================================================================
-let score = 0;
-let boatsSunk = 0;
-let currentStageIndex = 0;
-let combatMemoryTimer = 0;
-let combatIntensity = 0;
-
 function addScore(points: number): boolean {
   score += points;
   scoreEl.textContent = String(score);
@@ -673,9 +684,10 @@ function addScore(points: number): boolean {
         currentStageIndex = i;
         leveledUp = true;
         const stage = FISH_STAGES[i];
-        stageEl.textContent = stage.name;
+        const stageName = getFishStageName(i, playerFish.appearance);
+        stageEl.textContent = stageName;
         playerFish.setTargetScale(stage.scale);
-        showToast(`Grew into ${stage.name}!`);
+        showToast(`Grew into ${stageName}!`);
       }
       break;
     }
