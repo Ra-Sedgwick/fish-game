@@ -44,6 +44,7 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
     ├── fish.ts        # Player koi & catfish models, Iron Jaws upgrade, swimming, combat & minnows
     ├── boat.ts        # Dale-inspired fisherman, outboard boat steering, cast attack & sinking
     ├── shop.ts        # Pond-edge Sushi Chef Squid shack, dock zone & animated NPC
+    ├── shopPortraitScene.ts # Animated 3D Chef Tako portrait vignette inside the shop modal
     ├── worms.ts       # Collectible wriggling Gummy Worm currency drops from sunken boats
     ├── trophyScene.ts # Animated 3D trophy-catch fisherman vignette for the Belly Up! death screen
     ├── pellets.ts     # Collectible golden pellets & safe-location spawner

@@ -5,6 +5,7 @@ import { createPondEnvironment, type PondObstacle } from './pond';
 import { AmbientMinnow, FISH_STAGES, PlayerFish, type SwimInput } from './fish';
 import { FishermanBoat } from './boat';
 import { TrophyCatchScene } from './trophyScene';
+import { ShopPortraitScene } from './shopPortraitScene';
 import { PondEffects } from './effects';
 import { PelletManager } from './pellets';
 import { GummyWormManager } from './worms';
@@ -146,7 +147,43 @@ hud.innerHTML = `
         <div class="dash-track"><div class="dash-fill" id="dash-fill"></div></div>
       </div>
     </div>
-    <button class="sound-btn" id="sound-btn" type="button">Sound: On</button>
+    <div class="hud-top-right">
+      <button class="sound-btn" id="sound-btn" type="button">Sound: On</button>
+      <div class="debug-wrap" id="debug-wrap">
+        <button class="debug-toggle-btn" id="debug-toggle-btn" type="button">Debug ▾</button>
+        <div class="debug-panel" id="debug-panel">
+          <div class="debug-section">
+            <span class="debug-label">Fish Form</span>
+            <div class="debug-row">
+              <button class="debug-btn active" id="dbg-fish-koi" type="button">Koi</button>
+              <button class="debug-btn" id="dbg-fish-catfish" type="button">Catfish</button>
+            </div>
+          </div>
+          <div class="debug-section">
+            <span class="debug-label">Iron Jaws</span>
+            <div class="debug-row">
+              <button class="debug-btn" id="dbg-jaws-toggle" type="button">Off (1 DMG)</button>
+            </div>
+          </div>
+          <div class="debug-section">
+            <span class="debug-label">Add Pellets</span>
+            <div class="debug-row">
+              <button class="debug-btn pellet-accent" id="dbg-pellet-1" type="button">+1</button>
+              <button class="debug-btn pellet-accent" id="dbg-pellet-5" type="button">+5</button>
+              <button class="debug-btn pellet-accent" id="dbg-pellet-15" type="button">+15</button>
+            </div>
+          </div>
+          <div class="debug-section">
+            <span class="debug-label">Add Gummy Worms</span>
+            <div class="debug-row">
+              <button class="debug-btn worm-accent" id="dbg-worm-1" type="button">+1</button>
+              <button class="debug-btn worm-accent" id="dbg-worm-3" type="button">+3</button>
+              <button class="debug-btn worm-accent" id="dbg-worm-10" type="button">+10</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="hud-bottom">
     <div class="controls-pill">
@@ -201,6 +238,7 @@ shopOverlay.innerHTML = `
       </div>
       <div class="shop-balance"><span class="worm-dot"></span><span id="shop-worm-val">0</span> Worms</div>
     </div>
+    <div class="shop-portrait-stage" id="shop-portrait-stage"></div>
     <div class="shop-items">
       <div class="shop-item">
         <div class="shop-item-icon">
@@ -269,6 +307,26 @@ respawnOverlay.innerHTML = `
 app.appendChild(respawnOverlay);
 
 const trophyScene = new TrophyCatchScene(document.getElementById('trophy-stage')!);
+const shopPortraitScene = new ShopPortraitScene(document.getElementById('shop-portrait-stage')!);
+
+// Toggle to false later when hiding the debug drawer for release
+const SHOW_DEBUG_MENU = true;
+const debugWrap = document.getElementById('debug-wrap')!;
+const debugToggleBtn = document.getElementById('debug-toggle-btn') as HTMLButtonElement;
+const debugPanel = document.getElementById('debug-panel')!;
+const dbgFishKoiBtn = document.getElementById('dbg-fish-koi') as HTMLButtonElement;
+const dbgFishCatfishBtn = document.getElementById('dbg-fish-catfish') as HTMLButtonElement;
+const dbgJawsToggleBtn = document.getElementById('dbg-jaws-toggle') as HTMLButtonElement;
+const dbgPellet1Btn = document.getElementById('dbg-pellet-1') as HTMLButtonElement;
+const dbgPellet5Btn = document.getElementById('dbg-pellet-5') as HTMLButtonElement;
+const dbgPellet15Btn = document.getElementById('dbg-pellet-15') as HTMLButtonElement;
+const dbgWorm1Btn = document.getElementById('dbg-worm-1') as HTMLButtonElement;
+const dbgWorm3Btn = document.getElementById('dbg-worm-3') as HTMLButtonElement;
+const dbgWorm10Btn = document.getElementById('dbg-worm-10') as HTMLButtonElement;
+
+if (!SHOW_DEBUG_MENU) {
+  debugWrap.style.display = 'none';
+}
 
 const scoreEl = document.getElementById('score-val')!;
 const wormEl = document.getElementById('worm-val')!;
@@ -330,6 +388,14 @@ let ownsIronJaws = false;
 let shopOpen = false;
 let nearShop = false;
 
+function refreshDebugUi(): void {
+  const isCatfish = playerFish.appearance === 'catfish';
+  dbgFishKoiBtn.classList.toggle('active', !isCatfish);
+  dbgFishCatfishBtn.classList.toggle('active', isCatfish);
+  dbgJawsToggleBtn.classList.toggle('active', playerFish.hasIronJaws);
+  dbgJawsToggleBtn.textContent = playerFish.hasIronJaws ? 'On (2 DMG)' : 'Off (1 DMG)';
+}
+
 function refreshShopUi(): void {
   wormEl.textContent = String(wormCount);
   shopWormEl.textContent = String(wormCount);
@@ -354,7 +420,55 @@ function refreshShopUi(): void {
     buyJawsBtn.className = 'shop-buy-btn';
     buyJawsBtn.textContent = `Buy · ${IRON_JAWS_COST}`;
   }
+
+  refreshDebugUi();
 }
+
+let debugExpanded = false;
+debugToggleBtn.addEventListener('click', () => {
+  debugExpanded = !debugExpanded;
+  debugPanel.classList.toggle('open', debugExpanded);
+  debugToggleBtn.textContent = debugExpanded ? 'Debug ▴' : 'Debug ▾';
+});
+
+dbgFishKoiBtn.addEventListener('click', () => {
+  audio.unlock();
+  playerFish.setAppearance('koi');
+  refreshShopUi();
+});
+
+dbgFishCatfishBtn.addEventListener('click', () => {
+  audio.unlock();
+  playerFish.setAppearance('catfish');
+  refreshShopUi();
+});
+
+dbgJawsToggleBtn.addEventListener('click', () => {
+  audio.unlock();
+  const next = !playerFish.hasIronJaws;
+  playerFish.setIronJaws(next);
+  ownsIronJaws = next;
+  refreshShopUi();
+});
+
+const debugAddPellets = (amount: number): void => {
+  audio.unlock();
+  const leveledUp = addScore(amount);
+  audio.playCollect(leveledUp);
+};
+dbgPellet1Btn.addEventListener('click', () => debugAddPellets(1));
+dbgPellet5Btn.addEventListener('click', () => debugAddPellets(5));
+dbgPellet15Btn.addEventListener('click', () => debugAddPellets(15));
+
+const debugAddWorms = (amount: number): void => {
+  audio.unlock();
+  wormCount += amount;
+  refreshShopUi();
+  audio.playWormCollect();
+};
+dbgWorm1Btn.addEventListener('click', () => debugAddWorms(1));
+dbgWorm3Btn.addEventListener('click', () => debugAddWorms(3));
+dbgWorm10Btn.addEventListener('click', () => debugAddWorms(10));
 
 function setShopOpen(open: boolean): void {
   if (open && (!playerFish.isAlive || !nearShop)) return;
@@ -365,6 +479,9 @@ function setShopOpen(open: boolean): void {
     dashQueued = false;
     attackQueued = false;
     refreshShopUi();
+    shopPortraitScene.show();
+  } else {
+    shopPortraitScene.hide();
   }
 }
 
@@ -386,6 +503,7 @@ buyMakiBtn.addEventListener('click', () => {
     ownsTunaMaki = true;
     playerFish.setAppearance('catfish');
     audio.playShopPurchase();
+    shopPortraitScene.triggerCelebration();
     effects.spawnRipple(playerFish.group.position.x, playerFish.group.position.z, true);
     effects.spawnSplash(playerFish.group.position.x, playerFish.group.position.z, PALETTE.catfishWhisker, 12);
     showToast('Ate Tuna Maki! Transformed into Catfish!');
@@ -405,6 +523,7 @@ buyJawsBtn.addEventListener('click', () => {
   ownsIronJaws = true;
   playerFish.setIronJaws(true);
   audio.playShopPurchase();
+  shopPortraitScene.triggerCelebration();
   effects.spawnRipple(playerFish.group.position.x, playerFish.group.position.z, true);
   effects.spawnSplash(playerFish.group.position.x, playerFish.group.position.z, PALETTE.ironLight, 14);
   showToast('Equipped Iron Jaws! (2× Bite Damage)');

@@ -37,7 +37,7 @@
   * Added **Chef Tako's Sushi Stall** (`src/shop.ts`) on wooden pier stilts along the North-East pond edge: striped coral/cream awning, swaying warm chochin lanterns, counter displays of Tuna Maki & miniature Iron Jaws, glowing dock interaction ring, and an animated **Sushi Chef Squid** NPC (tall white toque, red hachimaki headband, waving & knife-chopping tentacles).
   * Added **Tuna Maki** (`3` Worms) in `src/fish.ts` & `src/trophyScene.ts`: unlocks and toggles a full low-poly **Catfish** form (broad shovel head, 6 trailing animated whiskers/barbels, slate-blue gradient, forked tail), reflected both in-pond and on the 3D trophy death screen.
   * Added **Iron Jaws** (`6` Worms) in `src/fish.ts`, `src/boat.ts`, `src/trophyScene.ts`, & `src/audio.ts`: bolts gleaming chomping steel jaws onto either fish form, doubles bite damage (`1` → `2`), extends lunge reach, and adds metallic jaw-snap/crunch VFX & SFX.
-  * Added interactive dock prompt (`E` / click), shop modal UI (`src/main.ts`, `src/style.css`), and safe shopping pause so Dale never attacks while browsing.
+  * Added interactive dock prompt (`E` / click), shop modal UI with an animated 3D **Chef Tako portrait vignette** (`src/shopPortraitScene.ts`, with celebratory hop & sparkle bursts on purchase), an expandable top-right **Debug Menu** (switch Koi/Catfish, toggle Iron Jaws, add Pellets & Gummy Worms; gated behind `SHOW_DEBUG_MENU` in `src/main.ts`), and safe shopping pause so Dale never attacks while browsing.
 * **Bugs Caught in Live Verification:**
   * Moved `.toast` downward (`top: 90px` → `108px`) so toast banners never clip the bottom edge of the expanded top-left stat card.
 
