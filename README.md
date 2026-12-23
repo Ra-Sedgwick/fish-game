@@ -50,7 +50,7 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
     │   ├── upgradeCatalog.ts # Data-driven shop upgrade catalog (costs, stats, icons)
     │   └── levelCatalog.ts   # Level definitions (boulders, pads, waypoints, shop, spawns)
     ├── assets/
-    │   ├── fishModels.ts       # Shared Koi, Catfish & rounded Iron Jaws 3D builders
+    │   ├── fishModels.ts       # Shared Koi, Catfish & angular fur-trap Iron Jaws 3D builders
     │   ├── squidModel.ts       # Shared 8-tentacle Chef Tako & sushi counter prop builders
     │   ├── daleModel.ts        # Shared seated/standing Dale, cap & cooler builders
     │   └── portraitRenderer.ts # Shared singleton WebGLRenderer for all 3D UI portraits
