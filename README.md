@@ -1,4 +1,4 @@
-# Koi Diorama — Low-Poly Pond (`fish-game`)
+# Fisher-Killer — Low-Poly Pond (`fish-game`)
 
 A cozy, flat-shaded low-poly 3D game built with **Three.js**, **TypeScript**, and **Vite**, where you play as a koi fish swimming in a floating sunlit diorama pond.
 
@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in your browser. Modern browsers resolve `*.localhost` directly to `127.0.0.1` with no `hosts` file edits required.
 
 ### Scripts
 * `npm run dev` — Start the Vite dev server with hot module reload.
