@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+
+/**
+ * Color palette derived directly from Tinh Hoang's "Low poly - game art"
+ * (https://tinhhoang.artstation.com/projects/0mEk5).
+ */
+export const PALETTE = {
+  // Sky & atmosphere
+  skyTop: 0x1ca3ec,
+  skyHorizon: 0x67b8f0,
+  fog: 0x56ace8,
+
+  // Diorama base & rock
+  dioramaRim: 0x45485c,
+  sandLight: 0xd9c5b4,
+  sandDeep: 0xbfa693,
+  rockLight: 0x9aa6b2,
+  rockMid: 0x6c7885,
+  rockDark: 0x535d69,
+  steppingStone: 0xa8b2bc,
+
+  // Grass terraces
+  grassTop: 0x3be083,
+  grassMid: 0x24d67b,
+  grassRim: 0x1db88a,
+  grassRimDark: 0x149e7a,
+
+  // Water & foam
+  waterShallow: 0x10d4c8,
+  waterDeep: 0x178fd6,
+  foam: 0xf7f5ee,
+
+  // Foliage & flowers
+  palmTrunkLight: 0xd4d8ca,
+  palmTrunkDark: 0xb0bab2,
+  treeTrunk: 0xc4a88a,
+  frondBase: 0x10d4c8,
+  frondTip: 0x5bf068,
+  leafCobalt: 0x1e4ec8,
+  leafTurquoise: 0x14c4b8,
+  leafEmerald: 0x22c86e,
+  leafLemon: 0xf2e229,
+  flowerMagenta: 0xd9299b,
+  flowerViolet: 0xa81ce0,
+  flowerCenter: 0xf5df2e,
+
+  // Hero fish (echoing cottage marigold + bird cyan/cream accents)
+  fishOrangeLight: 0xffad2b,
+  fishOrangeDeep: 0xe06a14,
+  fishBelly: 0xf7ebd2,
+  fishFinBase: 0x1ca8f2,
+  fishFinTip: 0xf5df2e,
+  fishEye: 0x1e2433,
+
+  // Companion minnows (bird cyan-to-lime gradient)
+  minnowHead: 0x1ca8f2,
+  minnowBody: 0x14d8c4,
+  minnowTail: 0x5bf068,
+
+  // Pellets & clouds
+  pelletCore: 0xf5df2e,
+  pelletGlow: 0xf59e1b,
+  cloudTop: 0xf7f5ee,
+  cloudUnder: 0xc4ca58,
+} as const;
+
+export type GradientAxis = 'x' | 'y' | 'z';
+
+/**
+ * Applies a smooth two- or three-stop vertex-color gradient along an axis
+ * so geometries match Tinh Hoang's single-gradient-atlas low-poly aesthetic
+ * while retaining crisp flat-shaded facets.
+ */
+export function applyVertexGradient(
+  geometry: THREE.BufferGeometry,
+  colorStart: THREE.ColorRepresentation,
+  colorEnd: THREE.ColorRepresentation,
+  axis: GradientAxis = 'y',
+  jitter = 0.03
+): THREE.BufferGeometry {
+  const geo = geometry.index ? geometry.toNonIndexed() : geometry;
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!;
+  const pos = geo.attributes.position;
+  const minVal = box.min[axis];
+  const span = Math.max(0.0001, box.max[axis] - minVal);
+
+  const cA = new THREE.Color(colorStart);
+  const cB = new THREE.Color(colorEnd);
+  const tmp = new THREE.Color();
+  const colors = new Float32Array(pos.count * 3);
+
+  // Apply uniform subtle variation per triangle face to accentuate flat facets
+  for (let i = 0; i < pos.count; i += 3) {
+    const faceJitter = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+    const delta = (faceJitter - 0.5) * jitter;
+
+    for (let k = 0; k < 3 && i + k < pos.count; k++) {
+      const idx = i + k;
+      const coord =
+        axis === 'x' ? pos.getX(idx) : axis === 'y' ? pos.getY(idx) : pos.getZ(idx);
+      const t = THREE.MathUtils.clamp((coord - minVal) / span + delta, 0, 1);
+      tmp.copy(cA).lerp(cB, t);
+      colors[idx * 3] = tmp.r;
+      colors[idx * 3 + 1] = tmp.g;
+      colors[idx * 3 + 2] = tmp.b;
+    }
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function createLowPolyMaterial(
+  options: THREE.MeshStandardMaterialParameters = {}
+): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    flatShading: true,
+    roughness: 0.78,
+    metalness: 0.04,
+    ...options,
+  });
+}
