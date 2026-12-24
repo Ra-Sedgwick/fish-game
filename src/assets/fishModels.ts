@@ -23,6 +23,16 @@ export interface IronJawsRig {
   lowerJawPivot: THREE.Group;
 }
 
+export interface TeslaCoilRig {
+  root: THREE.Group;
+  crownPivot: THREE.Group;
+  energyRings: THREE.Mesh[];
+  energyRingMats: THREE.MeshStandardMaterial[];
+  idleArcs: THREE.Group[];
+  attackBolts: THREE.Group;
+  attackBoltMats: THREE.MeshBasicMaterial[];
+}
+
 /**
  * Builds an angular, faceted low-poly steel U-arch (fur-trap style) jaw rim that
  * curves around the mouth contour with crisp flat forged-iron edges instead of puffy rounded lips.
@@ -516,4 +526,338 @@ export function buildIronJawsRig(
   root.add(lowerJawPivot);
 
   return { root, upperJawPivot, lowerJawPivot };
+}
+
+function buildZigZagBoltGroup(
+  points: readonly [number, number, number][],
+  thickness: number,
+  mat: THREE.MeshBasicMaterial
+): THREE.Group {
+  const group = new THREE.Group();
+  const up = new THREE.Vector3(0, 1, 0);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+
+  for (let i = 0; i < points.length - 1; i++) {
+    a.set(points[i][0], points[i][1], points[i][2]);
+    b.set(points[i + 1][0], points[i + 1][1], points[i + 1][2]);
+    dir.subVectors(b, a);
+    const len = dir.length();
+    if (len < 0.001) continue;
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(thickness * 0.72, thickness, len + thickness * 0.6, 4),
+      mat
+    );
+    seg.position.addVectors(a, b).multiplyScalar(0.5);
+    dir.divideScalar(len);
+    seg.quaternion.setFromUnitVectors(up, dir);
+    group.add(seg);
+  }
+  return group;
+}
+
+/**
+ * Single source of truth for the Catfish's bolted Tesla-Coil & Battery Rig (Option 2),
+ * shared by PlayerFish and TrophyCatchScene.
+ */
+export function buildTeslaCoilRig(
+  flashMaterials?: THREE.MeshStandardMaterial[]
+): TeslaCoilRig {
+  const root = new THREE.Group();
+
+  const strapMat = createLowPolyMaterial({
+    color: PALETTE.ironDark,
+    roughness: 0.45,
+    metalness: 0.62,
+  });
+  const buckleMat = createLowPolyMaterial({
+    color: PALETTE.ironMid,
+    roughness: 0.3,
+    metalness: 0.76,
+  });
+  const copperMat = createLowPolyMaterial({
+    vertexColors: true,
+    roughness: 0.34,
+    metalness: 0.68,
+  });
+  const brassMat = createLowPolyMaterial({
+    color: PALETTE.teslaBrass,
+    roughness: 0.28,
+    metalness: 0.78,
+  });
+  const batteryYellowMat = createLowPolyMaterial({
+    color: PALETTE.teslaBatteryYellow,
+    roughness: 0.46,
+  });
+  const batteryDarkMat = createLowPolyMaterial({
+    color: PALETTE.teslaBatteryDark,
+    roughness: 0.55,
+  });
+  flashMaterials?.push(strapMat, copperMat, batteryYellowMat);
+
+  // 1. Forged-iron harness straps wrapping snugly around the Catfish's broad torso
+  const addStrap = (zPos: number, rx: number, ry: number): void => {
+    const strapGeo = new THREE.TorusGeometry(1, 0.055, 5, 10);
+    strapGeo.scale(rx, ry, 1.0);
+    const strap = new THREE.Mesh(strapGeo, strapMat);
+    strap.position.set(0, -0.01, zPos);
+    strap.castShadow = true;
+    root.add(strap);
+
+    for (const side of [-1, 1]) {
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.14, 0.13), buckleMat);
+      buckle.position.set(side * (rx + 0.02), -0.01, zPos);
+      root.add(buckle);
+    }
+  };
+  addStrap(0.14, 0.42, 0.27);
+  addStrap(-0.18, 0.37, 0.25);
+
+  // Longitudinal dorsal mounting spine linking front & rear straps
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.5), strapMat);
+  spine.position.set(0, 0.26, -0.02);
+  spine.castShadow = true;
+  root.add(spine);
+
+  // 2. Heavy-duty yellow & black battery cell bolted onto the rear flank/back
+  const batteryGroup = new THREE.Group();
+  batteryGroup.position.set(-0.22, 0.25, -0.2);
+  batteryGroup.rotation.z = 0.28;
+  batteryGroup.rotation.y = -0.1;
+  root.add(batteryGroup);
+
+  const cellBody = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.19, 0.36), batteryYellowMat);
+  cellBody.castShadow = true;
+  batteryGroup.add(cellBody);
+
+  for (const bz of [-0.17, 0.17]) {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.21, 0.07), batteryDarkMat);
+    cap.position.z = bz;
+    batteryGroup.add(cap);
+  }
+  const hazardBand = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.055, 0.12), batteryDarkMat);
+  hazardBand.position.y = 0.02;
+  batteryGroup.add(hazardBand);
+
+  // Thick power cable routing from the battery into the copper Tesla spire base
+  const powerLead = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.026, 0.026, 0.34, 5),
+    batteryDarkMat
+  );
+  powerLead.position.set(-0.1, 0.3, -0.02);
+  powerLead.rotation.x = Math.PI / 2 - 0.12;
+  powerLead.rotation.z = -0.45;
+  root.add(powerLead);
+
+  // 3. Wound copper Tesla coil spire bolted on the front-dorsal mount
+  const spireBase = new THREE.Group();
+  spireBase.position.set(0, 0.27, 0.16);
+  root.add(spireBase);
+
+  const hexMount = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.09, 6), brassMat);
+  hexMount.position.y = 0.04;
+  hexMount.castShadow = true;
+  spireBase.add(hexMount);
+
+  const coilGeo = applyVertexGradient(
+    new THREE.CylinderGeometry(0.085, 0.11, 0.44, 7),
+    PALETTE.teslaCopperDark,
+    PALETTE.teslaCopperLight,
+    'y',
+    0.04
+  );
+  const coilCore = new THREE.Mesh(coilGeo, copperMat);
+  coilCore.position.y = 0.29;
+  coilCore.castShadow = true;
+  spireBase.add(coilCore);
+
+  // Stacked copper coil rib collars
+  for (let i = 0; i < 4; i++) {
+    const rib = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.115 - i * 0.006, 0.115 - i * 0.006, 0.032, 7),
+      copperMat
+    );
+    rib.position.y = 0.15 + i * 0.09;
+    spireBase.add(rib);
+  }
+
+  // Glowing electric-cyan energy rings hovering around the copper spire
+  const energyRings: THREE.Mesh[] = [];
+  const energyRingMats: THREE.MeshStandardMaterial[] = [];
+  for (let i = 0; i < 2; i++) {
+    const ringMat = createLowPolyMaterial({
+      color: PALETTE.electricCyan,
+      emissive: PALETTE.electricCyan,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+    const ringGeo = new THREE.TorusGeometry(0.165 + i * 0.025, 0.018, 4, 8);
+    ringGeo.rotateX(Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.y = 0.24 + i * 0.16;
+    spireBase.add(ring);
+    energyRings.push(ring);
+    energyRingMats.push(ringMat);
+  }
+
+  // 3-Sphere Brass Electrode Crown at spire top
+  const crownPivot = new THREE.Group();
+  crownPivot.position.y = 0.54;
+  spireBase.add(crownPivot);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.18, 5), brassMat);
+  stem.position.y = 0.08;
+  crownPivot.add(stem);
+
+  const topSphere = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), brassMat);
+  topSphere.position.y = 0.19;
+  topSphere.castShadow = true;
+  crownPivot.add(topSphere);
+
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.22, 4), brassMat);
+    arm.position.set(side * 0.09, 0.1, 0);
+    arm.rotation.z = -side * 1.15;
+    crownPivot.add(arm);
+
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), brassMat);
+    orb.position.set(side * 0.19, 0.14, 0);
+    crownPivot.add(orb);
+  }
+
+  // 4. Subtle crackling idle arcs around the brass crown
+  const idleArcs: THREE.Group[] = [];
+  const idleCyanMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.electricCyan,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const idleYellowMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.electricYellow,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const idleConfigs: readonly [readonly [number, number, number][], THREE.MeshBasicMaterial][] = [
+    [
+      [
+        [-0.19, 0.14, 0],
+        [-0.08, 0.27, 0.05],
+        [0, 0.19, 0],
+        [0.09, 0.26, -0.04],
+        [0.19, 0.14, 0],
+      ],
+      idleCyanMat,
+    ],
+    [
+      [
+        [0, 0.19, 0],
+        [0.14, 0.02, 0.16],
+        [0.24, -0.18, 0.34],
+      ],
+      idleYellowMat,
+    ],
+    [
+      [
+        [0, 0.19, 0],
+        [-0.15, 0.03, 0.15],
+        [-0.25, -0.18, 0.34],
+      ],
+      idleCyanMat,
+    ],
+  ];
+  for (const [pts, mat] of idleConfigs) {
+    const arc = buildZigZagBoltGroup(pts, 0.018, mat);
+    arc.visible = false;
+    crownPivot.add(arc);
+    idleArcs.push(arc);
+  }
+
+  // 5. Explosive jagged forward lightning discharge shown during Catfish electric attacks
+  const attackBolts = new THREE.Group();
+  attackBolts.visible = false;
+  root.add(attackBolts);
+
+  const boltCyanMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.electricCyan,
+    transparent: true,
+    opacity: 0,
+  });
+  const boltYellowMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.electricYellow,
+    transparent: true,
+    opacity: 0,
+  });
+  const boltCoreMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.electricCore,
+    transparent: true,
+    opacity: 0,
+  });
+  const attackBoltMats = [boltCyanMat, boltYellowMat, boltCoreMat];
+
+  // Center core spear lightning bolt from spire crown straight forward past snout
+  attackBolts.add(
+    buildZigZagBoltGroup(
+      [
+        [0, 0.96, 0.16],
+        [0.08, 0.62, 0.54],
+        [-0.1, 0.34, 0.92],
+        [0.06, 0.16, 1.32],
+        [0, 0.08, 1.72],
+      ],
+      0.038,
+      boltCoreMat
+    )
+  );
+  // Left & right forked cyan/yellow arcs wrapping outward from crown & whiskers
+  attackBolts.add(
+    buildZigZagBoltGroup(
+      [
+        [0.18, 0.92, 0.16],
+        [0.42, 0.48, 0.56],
+        [0.24, 0.22, 0.95],
+        [0.54, 0.12, 1.36],
+        [0.34, 0.06, 1.66],
+      ],
+      0.03,
+      boltCyanMat
+    )
+  );
+  attackBolts.add(
+    buildZigZagBoltGroup(
+      [
+        [-0.18, 0.92, 0.16],
+        [-0.44, 0.46, 0.58],
+        [-0.22, 0.22, 0.96],
+        [-0.52, 0.12, 1.35],
+        [-0.32, 0.06, 1.66],
+      ],
+      0.03,
+      boltYellowMat
+    )
+  );
+  // Forward electric arc crest connecting the left/center/right forks
+  attackBolts.add(
+    buildZigZagBoltGroup(
+      [
+        [-0.64, 0.1, 1.06],
+        [-0.36, 0.18, 1.34],
+        [0, 0.1, 1.56],
+        [0.36, 0.18, 1.34],
+        [0.64, 0.1, 1.06],
+      ],
+      0.032,
+      boltCyanMat
+    )
+  );
+
+  return {
+    root,
+    crownPivot,
+    energyRings,
+    energyRingMats,
+    idleArcs,
+    attackBolts,
+    attackBoltMats,
+  };
 }

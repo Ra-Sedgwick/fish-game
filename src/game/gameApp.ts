@@ -110,6 +110,10 @@ export class GameApp {
         this.audio.unlock();
         this.toggleIronJawsDebug();
       },
+      onToggleTeslaCoil: () => {
+        this.audio.unlock();
+        this.toggleTeslaCoilDebug();
+      },
       onTogglePigRescue: () => {
         this.audio.unlock();
         this.experimentalPigRescue = !this.experimentalPigRescue;
@@ -202,6 +206,7 @@ export class GameApp {
         stageScale: stage.scale,
         fishId: this.state.activeFish,
         hasIronJaws: this.playerFish.hasIronJaws,
+        hasTeslaCoil: this.playerFish.hasTeslaCoil,
       });
     }
   }
@@ -240,6 +245,22 @@ export class GameApp {
       this.state.ownedUpgrades.add('iron_jaws');
     } else {
       this.state.ownedUpgrades.delete('iron_jaws');
+    }
+    this.syncUi();
+  }
+
+  private toggleTeslaCoilDebug(): void {
+    const teslaDef = getUpgradeDefinition('tesla_coil');
+    const enable = !this.playerFish.hasTeslaCoil;
+    this.playerFish.setTeslaCoil(
+      enable,
+      teslaDef?.modifiers?.damageBonus ?? 1,
+      teslaDef?.modifiers?.reachBonus ?? 0.33
+    );
+    if (enable) {
+      this.state.ownedUpgrades.add('tesla_coil');
+    } else {
+      this.state.ownedUpgrades.delete('tesla_coil');
     }
     this.syncUi();
   }
@@ -285,6 +306,12 @@ export class GameApp {
         upgrade.modifiers?.damageBonus ?? 1,
         upgrade.modifiers?.reachBonus ?? 0.33
       );
+    } else if (upgrade.id === 'tesla_coil') {
+      this.playerFish.setTeslaCoil(
+        true,
+        upgrade.modifiers?.damageBonus ?? 1,
+        upgrade.modifiers?.reachBonus ?? 0.33
+      );
     }
 
     this.audio.playShopPurchase();
@@ -314,6 +341,7 @@ export class GameApp {
     this.debugMenu.refresh(
       this.state.activeFish,
       this.playerFish.hasIronJaws,
+      this.playerFish.hasTeslaCoil,
       this.experimentalPigRescue
     );
   }
@@ -594,6 +622,9 @@ export class GameApp {
             level.effects.spawnSplinters(result.impactX, result.impactZ, 26);
             level.effects.spawnSplash(result.impactX, result.impactZ, PALETTE.foam, 16);
             level.effects.spawnSplash(result.impactX, result.impactZ, PALETTE.pelletCore, 8);
+            if (this.playerFish.isTeslaCoilActive) {
+              level.effects.spawnElectricBurst(result.impactX, result.impactZ, 18);
+            }
             const leveledUp = this.addScore(finishTarget.pelletReward);
             level.worms.spawnBurst(result.impactX, result.impactZ, finishTarget.wormReward);
             if (this.experimentalPigRescue) {
@@ -664,18 +695,26 @@ export class GameApp {
         this.audio.playJumpSplashdown();
       },
       () => {
-        level.effects.spawnSplash(
-          this.playerFish.group.position.x,
-          this.playerFish.group.position.z,
-          this.playerFish.hasIronJaws ? PALETTE.ironLight : PALETTE.attackArc,
-          this.playerFish.hasIronJaws ? 9 : 6
-        );
-        this.audio.playAttack(this.playerFish.hasIronJaws);
+        const style = this.playerFish.activeAttackStyle;
+        if (style === 'tesla_coil') {
+          const frontX = this.playerFish.group.position.x + Math.sin(this.playerFish.heading) * 0.9;
+          const frontZ = this.playerFish.group.position.z + Math.cos(this.playerFish.heading) * 0.9;
+          level.effects.spawnElectricBurst(frontX, frontZ, 11);
+        } else {
+          level.effects.spawnSplash(
+            this.playerFish.group.position.x,
+            this.playerFish.group.position.z,
+            style === 'iron_jaws' ? PALETTE.ironLight : PALETTE.attackArc,
+            style === 'iron_jaws' ? 9 : 6
+          );
+        }
+        this.audio.playAttack(style);
       }
     );
 
     // Check player lunge/bite against all active enemies (suspended while shopping)
     if (isPlaying && this.playerFish.isAlive && this.playerFish.isAttacking) {
+      const attackStyle = this.playerFish.activeAttackStyle;
       const hits = level.enemies.tryPlayerAttack(
         this.playerFish.group.position,
         this.playerFish.heading,
@@ -688,12 +727,19 @@ export class GameApp {
         level.effects.spawnSplinters(
           result.impactX,
           result.impactZ,
-          result.sunk ? 18 : this.playerFish.hasIronJaws ? 14 : 9
+          result.sunk ? 18 : attackStyle !== 'basic' ? 14 : 9
         );
+        if (attackStyle === 'tesla_coil') {
+          level.effects.spawnElectricBurst(result.impactX, result.impactZ, result.sunk ? 18 : 13);
+        }
         level.effects.spawnSplash(
           result.impactX,
           result.impactZ,
-          this.playerFish.hasIronJaws ? PALETTE.ironLight : PALETTE.foam,
+          attackStyle === 'tesla_coil'
+            ? PALETTE.electricCyan
+            : attackStyle === 'iron_jaws'
+              ? PALETTE.ironLight
+              : PALETTE.foam,
           result.sunk ? 14 : 8
         );
 
@@ -716,7 +762,7 @@ export class GameApp {
             this.hud.showToast('Boat Sunk! Grab the Gummy Worms!');
           }
         } else {
-          this.audio.playBoatHit(this.playerFish.hasIronJaws);
+          this.audio.playBoatHit(attackStyle);
         }
       }
     }

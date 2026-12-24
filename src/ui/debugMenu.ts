@@ -3,6 +3,7 @@ import { FISH_CATALOG, type FishId } from '../data/fishCatalog';
 export interface DebugMenuCallbacks {
   onSelectFish: (fishId: FishId) => void;
   onToggleIronJaws: () => void;
+  onToggleTeslaCoil: () => void;
   onTogglePigRescue: () => void;
   onAddPellets: (amount: number) => void;
   onAddWorms: (amount: number) => void;
@@ -18,6 +19,7 @@ export class DebugMenu {
   private readonly panel: HTMLDivElement;
   private readonly fishButtons = new Map<FishId, HTMLButtonElement>();
   private readonly jawsBtn: HTMLButtonElement;
+  private readonly teslaBtn: HTMLButtonElement;
   private readonly pigRescueBtn: HTMLButtonElement;
   private expanded = false;
 
@@ -41,9 +43,10 @@ export class DebugMenu {
           <div class="debug-row">${fishButtonsHtml}</div>
         </div>
         <div class="debug-section">
-          <span class="debug-label">Iron Jaws</span>
+          <span class="debug-label">Fish Upgrades (2× DMG)</span>
           <div class="debug-row">
-            <button class="debug-btn" id="dbg-jaws-toggle" type="button">Off (1 DMG)</button>
+            <button class="debug-btn" id="dbg-jaws-toggle" type="button">Iron Jaws</button>
+            <button class="debug-btn" id="dbg-tesla-toggle" type="button">Tesla Coil</button>
           </div>
         </div>
         <div class="debug-section">
@@ -75,6 +78,7 @@ export class DebugMenu {
     this.toggleBtn = this.wrap.querySelector('#debug-toggle-btn') as HTMLButtonElement;
     this.panel = this.wrap.querySelector('#debug-panel') as HTMLDivElement;
     this.jawsBtn = this.wrap.querySelector('#dbg-jaws-toggle') as HTMLButtonElement;
+    this.teslaBtn = this.wrap.querySelector('#dbg-tesla-toggle') as HTMLButtonElement;
     this.pigRescueBtn = this.wrap.querySelector('#dbg-pig-rescue-toggle') as HTMLButtonElement;
 
     this.toggleBtn.addEventListener('click', () => {
@@ -92,6 +96,7 @@ export class DebugMenu {
     }
 
     this.jawsBtn.addEventListener('click', () => callbacks.onToggleIronJaws());
+    this.teslaBtn.addEventListener('click', () => callbacks.onToggleTeslaCoil());
     this.pigRescueBtn.addEventListener('click', () => callbacks.onTogglePigRescue());
 
     this.wrap.querySelectorAll<HTMLButtonElement>('[data-add-pellets]').forEach((btn) => {
@@ -108,13 +113,16 @@ export class DebugMenu {
   public refresh(
     activeFish: FishId,
     hasIronJaws: boolean,
+    hasTeslaCoil: boolean,
     experimentalPigRescue: boolean
   ): void {
     for (const [id, btn] of this.fishButtons) {
       btn.classList.toggle('active', id === activeFish);
     }
     this.jawsBtn.classList.toggle('active', hasIronJaws);
-    this.jawsBtn.textContent = hasIronJaws ? 'On (2 DMG)' : 'Off (1 DMG)';
+    this.jawsBtn.textContent = hasIronJaws ? 'Jaws: On' : 'Jaws: Off';
+    this.teslaBtn.classList.toggle('active', hasTeslaCoil);
+    this.teslaBtn.textContent = hasTeslaCoil ? 'Tesla: On' : 'Tesla: Off';
     this.pigRescueBtn.classList.toggle('active', experimentalPigRescue);
     this.pigRescueBtn.textContent = experimentalPigRescue ? 'Pig Rescue: On' : 'Pig Rescue: Off';
   }

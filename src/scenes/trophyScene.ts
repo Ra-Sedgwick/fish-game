@@ -4,8 +4,10 @@ import { getFishDefinition, type FishId } from '../data/fishCatalog';
 import {
   buildFishModelRig,
   buildIronJawsRig,
+  buildTeslaCoilRig,
   type FishModelRig,
   type IronJawsRig,
+  type TeslaCoilRig,
 } from '../assets/fishModels';
 import {
   buildCoolerGroup,
@@ -45,6 +47,7 @@ export class TrophyCatchScene {
   private activeFishRig: FishModelRig | null = null;
   private activeFishId: FishId | null = null;
   private ironJawsRig: IronJawsRig | null = null;
+  private teslaCoilRig: TeslaCoilRig | null = null;
 
   private readonly rodTipWorld = new THREE.Vector3();
   private readonly smokeOriginWorld = new THREE.Vector3();
@@ -59,11 +62,16 @@ export class TrophyCatchScene {
 
   constructor(private readonly container: HTMLElement) {}
 
-  public show(stageScale: number, fishId: FishId = 'koi', hasIronJaws = false): void {
+  public show(
+    stageScale: number,
+    fishId: FishId = 'koi',
+    hasIronJaws = false,
+    hasTeslaCoil = false
+  ): void {
     if (!this.scene || !this.camera) {
       this.initScene();
     }
-    this.syncCaughtFish(fishId, hasIronJaws);
+    this.syncCaughtFish(fishId, hasIronJaws, hasTeslaCoil);
 
     if (this.fishScaleRoot) {
       const clamped = THREE.MathUtils.clamp(stageScale * 0.68, 0.72, 1.08);
@@ -86,7 +94,7 @@ export class TrophyCatchScene {
     sharedPortraitRenderer.detach(this.container);
   }
 
-  private syncCaughtFish(fishId: FishId, hasIronJaws: boolean): void {
+  private syncCaughtFish(fishId: FishId, hasIronJaws: boolean, hasTeslaCoil: boolean): void {
     if (!this.fishBodyPivot) return;
     const def = getFishDefinition(fishId);
 
@@ -102,10 +110,15 @@ export class TrophyCatchScene {
     }
 
     if (this.ironJawsRig) {
-      this.ironJawsRig.root.visible = hasIronJaws;
+      this.ironJawsRig.root.visible = fishId === 'koi' && hasIronJaws;
       const [jx, jy, jz] = def.jawSocketPos;
       this.ironJawsRig.root.position.set(jx * 0.84, jy * 0.84, jz * 0.84);
       this.ironJawsRig.root.scale.set(0.84 * def.trophyJawScaleX, 0.84, 0.84);
+    }
+
+    if (this.teslaCoilRig) {
+      this.teslaCoilRig.root.visible = fishId === 'catfish' && hasTeslaCoil;
+      this.teslaCoilRig.root.scale.setScalar(0.84);
     }
   }
 
@@ -219,6 +232,11 @@ export class TrophyCatchScene {
     fishBodyPivot.add(ironJawsRig.root);
     this.ironJawsRig = ironJawsRig;
 
+    const teslaCoilRig = buildTeslaCoilRig();
+    teslaCoilRig.root.visible = false;
+    fishBodyPivot.add(teslaCoilRig.root);
+    this.teslaCoilRig = teslaCoilRig;
+
     this.dripGeo = new THREE.OctahedronGeometry(0.045, 0);
     this.smokeGeo = new THREE.IcosahedronGeometry(0.04, 0);
   }
@@ -246,6 +264,14 @@ export class TrophyCatchScene {
       const flopBurst = 0.45 + 0.55 * Math.pow(Math.max(0, Math.sin(t * 2.6)), 2);
       this.fishBodyPivot.rotation.z = Math.sin(t * 15) * 0.22 * flopBurst;
       this.activeFishRig.tailPivot.rotation.y = Math.sin(t * 18) * 0.58 * flopBurst;
+    }
+
+    if (this.teslaCoilRig && this.teslaCoilRig.root.visible) {
+      this.teslaCoilRig.crownPivot.rotation.y = t * 2.2;
+      for (let i = 0; i < this.teslaCoilRig.energyRings.length; i++) {
+        const phase = t * 4.2 + i * Math.PI;
+        this.teslaCoilRig.energyRingMats[i].emissiveIntensity = 0.85 + Math.sin(phase) * 0.3;
+      }
     }
 
     // Water drips

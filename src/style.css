@@ -439,7 +439,7 @@ canvas {
   padding: 20px 24px;
   color: #f7f5ee;
   box-shadow: 0 22px 54px rgba(10, 22, 42, 0.5);
-  width: 470px;
+  width: 510px;
   max-width: 92vw;
   max-height: 92vh;
   overflow-y: auto;
@@ -545,6 +545,7 @@ canvas {
   color: #f7f5ee;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -557,6 +558,7 @@ canvas {
   border-radius: 999px;
   background: rgba(126, 232, 219, 0.18);
   color: #7ee8db;
+  white-space: nowrap;
 }
 
 .shop-item-desc {

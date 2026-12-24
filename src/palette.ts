@@ -117,6 +117,16 @@ export const PALETTE = {
   ironMid: 0x90a3b2,
   ironDark: 0x465463,
 
+  // Catfish Tesla-Coil & electric shock upgrade (Option 2)
+  teslaCopperLight: 0xd98744,
+  teslaCopperDark: 0x8f4c24,
+  teslaBrass: 0xe8b948,
+  teslaBatteryYellow: 0xf5cc2e,
+  teslaBatteryDark: 0x262c36,
+  electricCyan: 0x3ef2ff,
+  electricYellow: 0xfff05a,
+  electricCore: 0xe8ffff,
+
   // Experimental tactical utility pig rescue chopper (Concept B)
   chopperOliveLight: 0x628270,
   chopperOliveDark: 0x3b5347,

@@ -8,11 +8,15 @@ import {
 import {
   buildFishModelRig,
   buildIronJawsRig,
+  buildTeslaCoilRig,
   type FishModelRig,
   type IronJawsRig,
+  type TeslaCoilRig,
 } from '../assets/fishModels';
 import { disposeObject3D } from '../utils/dispose';
 import type { PondObstacle } from './enemy';
+
+export type FishAttackStyle = 'basic' | 'iron_jaws' | 'tesla_coil';
 
 export interface SwimInput {
   forward: number; // -1..1
@@ -44,6 +48,7 @@ export class PlayerFish {
   public hp = 5;
   public fishId: FishId = 'koi';
   public hasIronJaws = false;
+  public hasTeslaCoil = false;
   public jumpCooldown = 0;
   public readonly jumpDuration = 0.72;
   public readonly jumpMaxCooldown = 1.45;
@@ -56,9 +61,13 @@ export class PlayerFish {
   private activeRig: FishModelRig | null = null;
   private readonly ironJawsRig: IronJawsRig;
   private readonly jawsFlashMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly teslaCoilRig: TeslaCoilRig;
+  private readonly teslaFlashMaterials: THREE.MeshStandardMaterial[] = [];
 
-  private damageBonus = 0;
-  private reachBonus = 0;
+  private ironDamageBonus = 1;
+  private ironReachBonus = 0.33;
+  private teslaDamageBonus = 1;
+  private teslaReachBonus = 0.33;
   private speedMult = 1.0;
 
   private swimPhase = 0;
@@ -96,12 +105,17 @@ export class PlayerFish {
     this.ironJawsRig = buildIronJawsRig(this.jawsFlashMaterials);
     this.ironJawsRig.root.visible = false;
 
+    this.teslaCoilRig = buildTeslaCoilRig(this.teslaFlashMaterials);
+    this.teslaCoilRig.root.visible = false;
+
     this.modelRoot.add(this.attackArcMesh);
     this.modelRoot.add(this.ironJawsRig.root);
+    this.modelRoot.add(this.teslaCoilRig.root);
     this.group.add(this.modelRoot);
 
     this.setFishType('koi');
     this.setIronJaws(false);
+    this.setTeslaCoil(false);
     this.setSpawnPoint(0, 2.2, Math.PI);
     this.group.position.copy(this.spawnPos);
     this.heading = this.spawnHeading;
@@ -131,20 +145,55 @@ export class PlayerFish {
     for (const m of this.jawsFlashMaterials) {
       this.flashMaterials.push(m);
     }
+    for (const m of this.teslaFlashMaterials) {
+      this.flashMaterials.push(m);
+    }
 
-    // Snap Iron Jaws onto this species' snout socket
+    // Snap Iron Jaws onto this species' snout socket (shown only when Koi has Iron Jaws)
     const [jx, jy, jz] = def.jawSocketPos;
     const [sx, sy, sz] = def.jawSocketScale;
     this.ironJawsRig.root.position.set(jx, jy, jz);
     this.ironJawsRig.root.scale.set(sx, sy, sz);
+    this.syncEquipmentVisibility();
   }
 
   public setIronJaws(enabled: boolean, damageBonus = 1, reachBonus = 0.33): void {
     this.hasIronJaws = enabled;
-    this.damageBonus = enabled ? damageBonus : 0;
-    this.reachBonus = enabled ? reachBonus : 0;
-    this.ironJawsRig.root.visible = enabled;
-    this.attackArcMat.color.setHex(enabled ? PALETTE.ironArc : PALETTE.attackArc);
+    this.ironDamageBonus = damageBonus;
+    this.ironReachBonus = reachBonus;
+    this.syncEquipmentVisibility();
+  }
+
+  public setTeslaCoil(enabled: boolean, damageBonus = 1, reachBonus = 0.33): void {
+    this.hasTeslaCoil = enabled;
+    this.teslaDamageBonus = damageBonus;
+    this.teslaReachBonus = reachBonus;
+    this.syncEquipmentVisibility();
+  }
+
+  private syncEquipmentVisibility(): void {
+    const jawsOn = this.isIronJawsActive;
+    const teslaOn = this.isTeslaCoilActive;
+    this.ironJawsRig.root.visible = jawsOn;
+    this.teslaCoilRig.root.visible = teslaOn;
+    if (!teslaOn) {
+      this.teslaCoilRig.attackBolts.visible = false;
+    }
+    this.attackArcMat.color.setHex(jawsOn ? PALETTE.ironArc : PALETTE.attackArc);
+  }
+
+  public get isIronJawsActive(): boolean {
+    return this.fishId === 'koi' && this.hasIronJaws;
+  }
+
+  public get isTeslaCoilActive(): boolean {
+    return this.fishId === 'catfish' && this.hasTeslaCoil;
+  }
+
+  public get activeAttackStyle(): FishAttackStyle {
+    if (this.isTeslaCoilActive) return 'tesla_coil';
+    if (this.isIronJawsActive) return 'iron_jaws';
+    return 'basic';
   }
 
   public setTargetScale(scale: number): void {
@@ -176,11 +225,21 @@ export class PlayerFish {
   }
 
   public get attackReach(): number {
-    return 1.15 + this.reachBonus + this.currentScale * 0.4;
+    const reachBonus = this.isTeslaCoilActive
+      ? this.teslaReachBonus
+      : this.isIronJawsActive
+        ? this.ironReachBonus
+        : 0;
+    return 1.15 + reachBonus + this.currentScale * 0.4;
   }
 
   public get attackDamage(): number {
-    return 1 + this.damageBonus;
+    const damageBonus = this.isTeslaCoilActive
+      ? this.teslaDamageBonus
+      : this.isIronJawsActive
+        ? this.ironDamageBonus
+        : 0;
+    return 1 + damageBonus;
   }
 
   public get jumpReadyRatio(): number {
@@ -293,6 +352,7 @@ export class PlayerFish {
     this.modelRoot.rotation.set(0, 0, 0);
     this.modelRoot.scale.setScalar(this.currentScale);
     this.attackArcMesh.visible = false;
+    this.teslaCoilRig.attackBolts.visible = false;
     for (const m of this.flashMaterials) {
       m.emissiveIntensity = 0;
     }
@@ -324,6 +384,7 @@ export class PlayerFish {
       this.finisher = null;
       this.jumpTimer = 0;
       this.attackArcMesh.visible = false;
+      this.teslaCoilRig.attackBolts.visible = false;
       this.group.position.addScaledVector(this.knockbackVel, dt);
       this.knockbackVel.multiplyScalar(Math.exp(-5.0 * dt));
       this.group.position.y = THREE.MathUtils.lerp(
@@ -384,17 +445,39 @@ export class PlayerFish {
       onJumpStart();
     }
 
-    // Animate attack crescent shockwave & Iron Jaws chomp
+    // Animate attack VFX: Iron Jaws chomp (Koi), Tesla lightning discharge (Catfish), or basic arc
+    const jawsActive = this.isIronJawsActive;
+    const teslaActive = this.isTeslaCoilActive;
+
     if (this.attackTimer > 0) {
       const progress = 1 - this.attackTimer / this.attackDuration;
-      this.attackArcMesh.visible = true;
-      const arcBoost = this.hasIronJaws ? 1.24 : 1.0;
-      const scale = (0.75 + progress * 1.15) * arcBoost;
-      this.attackArcMesh.scale.set(scale, 1, scale);
-      this.attackArcMesh.position.z = 0.55 + progress * 0.48;
-      this.attackArcMat.opacity = (1 - progress) * 0.92;
 
-      if (this.hasIronJaws) {
+      if (teslaActive) {
+        this.attackArcMesh.visible = false;
+        this.teslaCoilRig.attackBolts.visible = true;
+        const pulse = 1 - progress;
+        const flick = Math.floor(time * 32);
+        const mirrorX = flick % 2 === 0 ? 1 : -1;
+        this.teslaCoilRig.attackBolts.scale.set(
+          mirrorX * (0.92 + progress * 0.34),
+          0.95 + Math.sin(time * 55) * 0.14,
+          0.72 + progress * 0.52
+        );
+        this.teslaCoilRig.attackBolts.rotation.z = Math.sin(time * 48) * 0.14;
+        for (const mat of this.teslaCoilRig.attackBoltMats) {
+          mat.opacity = Math.min(1, pulse * 1.35);
+        }
+      } else {
+        this.teslaCoilRig.attackBolts.visible = false;
+        this.attackArcMesh.visible = true;
+        const arcBoost = jawsActive ? 1.24 : 1.0;
+        const scale = (0.75 + progress * 1.15) * arcBoost;
+        this.attackArcMesh.scale.set(scale, 1, scale);
+        this.attackArcMesh.position.z = 0.55 + progress * 0.48;
+        this.attackArcMat.opacity = (1 - progress) * 0.92;
+      }
+
+      if (jawsActive) {
         const chompAngle =
           progress < 0.36
             ? THREE.MathUtils.lerp(0.08, 0.62, progress / 0.36)
@@ -404,7 +487,8 @@ export class PlayerFish {
       }
     } else {
       this.attackArcMesh.visible = false;
-      if (this.hasIronJaws) {
+      this.teslaCoilRig.attackBolts.visible = false;
+      if (jawsActive) {
         const idleGap = 0.06 + Math.sin(time * 3.4) * 0.025;
         this.ironJawsRig.upperJawPivot.rotation.x = THREE.MathUtils.lerp(
           this.ironJawsRig.upperJawPivot.rotation.x,
@@ -417,6 +501,10 @@ export class PlayerFish {
           Math.min(1, 10 * dt)
         );
       }
+    }
+
+    if (teslaActive) {
+      this.animateTeslaCoil(time, this.attackTimer > 0 ? 1 : 0);
     }
 
     // Smooth steering & acceleration
@@ -592,10 +680,13 @@ export class PlayerFish {
         this.currentScale * 1.15
       );
 
-      if (this.hasIronJaws) {
+      if (this.isIronJawsActive) {
         const jawOpen = Math.sin(t * Math.PI) * 0.65;
         this.ironJawsRig.upperJawPivot.rotation.x = -jawOpen;
         this.ironJawsRig.lowerJawPivot.rotation.x = jawOpen;
+      }
+      if (this.isTeslaCoilActive) {
+        this.animateTeslaCoil(time, 0.9);
       }
     } else if (f.elapsed < launchDur + slamHoldDur) {
       // Phase 2: Impact & drive the boat under the water!
@@ -614,9 +705,12 @@ export class PlayerFish {
         this.currentScale * 1.08
       );
 
-      if (this.hasIronJaws) {
+      if (this.isIronJawsActive) {
         this.ironJawsRig.upperJawPivot.rotation.x = -0.04;
         this.ironJawsRig.lowerJawPivot.rotation.x = 0.04;
+      }
+      if (this.isTeslaCoilActive) {
+        this.animateTeslaCoil(time, 1.0);
       }
     } else if (f.elapsed < totalDur) {
       // Phase 3: Celebratory spring off the sinking wreck back into the pond
@@ -651,6 +745,30 @@ export class PlayerFish {
       for (const b of this.activeRig.barbels) {
         b.pivot.rotation.y =
           b.baseYaw + b.side * 0.38 + Math.sin(this.swimPhase * 0.8 + b.side) * b.amp;
+      }
+    }
+  }
+
+  private animateTeslaCoil(time: number, charge: number): void {
+    const { crownPivot, energyRings, energyRingMats, idleArcs } = this.teslaCoilRig;
+    crownPivot.rotation.y = time * (1.8 + charge * 8.0);
+
+    for (let i = 0; i < energyRings.length; i++) {
+      const phase = time * (4.2 + charge * 6.5) + i * Math.PI;
+      energyRings[i].position.y = 0.22 + i * 0.16 + Math.sin(phase) * 0.035;
+      energyRings[i].rotation.y = time * (i === 0 ? 3.2 : -3.8);
+      const pulseScale = 1 + Math.sin(phase * 1.3) * (0.06 + charge * 0.12);
+      energyRings[i].scale.set(pulseScale, 1, pulseScale);
+      energyRingMats[i].emissiveIntensity = 0.85 + Math.sin(phase) * 0.25 + charge * 1.45;
+    }
+
+    // Crisp sporadic electric crackle around the brass electrode crown
+    const tick = Math.floor(time * 18);
+    for (let i = 0; i < idleArcs.length; i++) {
+      const show = charge > 0.2 || (tick + i * 5) % 9 === 0;
+      idleArcs[i].visible = show;
+      if (show) {
+        idleArcs[i].rotation.y = ((tick + i * 3) % 6) * 0.55;
       }
     }
   }

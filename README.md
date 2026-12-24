@@ -50,7 +50,7 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
     │   ├── upgradeCatalog.ts # Data-driven shop upgrade catalog (costs, stats, icons)
     │   └── levelCatalog.ts   # Level definitions (boulders, pads, waypoints, shop, spawns)
     ├── assets/
-    │   ├── fishModels.ts       # Shared Koi, Catfish & angular fur-trap Iron Jaws 3D builders
+    │   ├── fishModels.ts       # Shared Koi, Catfish, Iron Jaws (Koi) & Tesla Coil (Catfish) 3D builders
     │   ├── squidModel.ts       # Shared 8-tentacle Chef Tako & sushi counter prop builders
     │   ├── daleModel.ts        # Shared seated/standing/swimming Dale, cap & cooler builders
     │   ├── pigChopperModel.ts  # Experimental tactical utility pig helicopter & 3-prong claw builders
@@ -86,8 +86,8 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
 The codebase separates **content data**, **reusable 3D models**, **runtime entities**, **UI panels**, and **game state**:
 
 * **`src/data/`** — Declarative catalogs (`fishCatalog`, `upgradeCatalog`, `levelCatalog`) that drive UI, stats, and level spawning.
-* **`src/assets/`** — Single-source-of-truth 3D model factories (`fishModels`, `squidModel`, `daleModel`) shared across live gameplay and modal vignettes, plus the singleton `sharedPortraitRenderer` (`portraitRenderer.ts`) so all 3D UI portraits share one `WebGLRenderer`.
-* **`src/entities/` & `src/world/`** — Simulation entities (`PlayerFish`, `Enemy`/`EnemyManager`, `SushiShop`, `PelletManager`, `GummyWormManager`, `PondEffects`) and `LevelManager`, each exposing `.dispose()` for clean level swaps.
+* **`src/assets/`** — Single-source-of-truth 3D model factories (`fishModels`, `squidModel`, `daleModel`, `pigChopperModel`) shared across live gameplay and modal vignettes, plus the singleton `sharedPortraitRenderer` (`portraitRenderer.ts`) so all 3D UI portraits share one `WebGLRenderer`.
+* **`src/entities/` & `src/world/`** — Simulation entities (`PlayerFish`, `Enemy`/`EnemyManager`, `SushiShop`, `PelletManager`, `GummyWormManager`, `PondEffects`, `PigHelicopterRescue`) and `LevelManager`, each exposing `.dispose()` for clean level swaps.
 * **`src/game/` & `src/ui/`** — `GameApp` runs a central `GameMode` state machine (`menu | playing | paused | shop | dead`), routes input, and delegates DOM rendering to standalone panels in `src/ui/`.
 
 ### How to Add New Content
@@ -100,9 +100,9 @@ The codebase separates **content data**, **reusable 3D models**, **runtime entit
   2. Add its articulated mesh builder branch to `buildFishModelRig()` in `src/assets/fishModels.ts`.
   3. It automatically becomes selectable in `PlayerFish`, `TrophyCatchScene`, and `DebugMenu` (and can be sold in the shop via `upgradeCatalog.ts`).
 * **Add a New Enemy:**
-  1. Create a class in `src/entities/` implementing the `Enemy` interface (`src/entities/enemy.ts`), including `update(ctx)`, `tryDamage(...)`, `resetForNewRun()`, and `dispose()`.
+  1. Create a class in `src/entities/` implementing the `Enemy` interface (`src/entities/enemy.ts`), including `update(ctx)`, `tryDamage(...)`, `isInAttackZone(...)`, `onPlayerJumpInZone(...)`, `isFinishable`, `prepareForFinisher()`, `triggerFinisherSink()`, `resetForNewRun()`, and `dispose()`.
   2. Put reusable character/prop meshes in `src/assets/`.
-  3. Add its spawn type to `EnemySpawnConfig` (`src/data/levelCatalog.ts`) and instantiate it inside `LevelManager.load()` (`src/world/levelManager.ts`). `EnemyManager` handles collision footprints, player hit detection, and combat HUD targeting automatically.
+  3. Add its spawn type to `EnemySpawnConfig` (`src/data/levelCatalog.ts`) and instantiate it inside `LevelManager.load()` (`src/world/levelManager.ts`). `EnemyManager` handles collision footprints, player hit detection, jump interrupts, finishers, and combat HUD targeting automatically.
 * **Add a New Shop Upgrade:**
   1. Add the ID to `UpgradeId` and append an `UpgradeDefinition` (cost, category, stat modifiers, SVG icon, toast text) in `src/data/upgradeCatalog.ts`.
   2. `ShopModal` renders the card automatically. Apply any new stat modifier or visual attachment inside `GameApp.handleShopUpgradeSelect()` and `PlayerFish`.

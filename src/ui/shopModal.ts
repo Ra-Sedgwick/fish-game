@@ -103,8 +103,13 @@ export class ShopModal {
       } else {
         if (owned) {
           btn.disabled = true;
-          btn.className = 'shop-buy-btn equipped';
-          btn.textContent = 'Equipped';
+          const activeOnFish = !upgrade.targetFish || state.activeFish === upgrade.targetFish;
+          btn.className = activeOnFish ? 'shop-buy-btn equipped' : 'shop-buy-btn owned';
+          btn.textContent = activeOnFish
+            ? 'Equipped'
+            : upgrade.targetFish === 'koi'
+              ? 'Owned (Koi)'
+              : 'Owned (Catfish)';
         } else {
           btn.disabled = state.worms < upgrade.cost;
           btn.className = 'shop-buy-btn';

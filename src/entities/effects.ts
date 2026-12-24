@@ -24,12 +24,14 @@ export class PondEffects {
   private readonly rippleGeo: THREE.RingGeometry;
   private readonly dropletGeo: THREE.OctahedronGeometry;
   private readonly splinterGeo: THREE.BoxGeometry;
+  private readonly sparkGeo: THREE.BoxGeometry;
 
   constructor(private readonly waterLevel: number) {
     this.rippleGeo = new THREE.RingGeometry(0.24, 0.34, 12);
     this.rippleGeo.rotateX(-Math.PI / 2);
     this.dropletGeo = new THREE.OctahedronGeometry(0.11, 0);
     this.splinterGeo = new THREE.BoxGeometry(0.32, 0.07, 0.11);
+    this.sparkGeo = new THREE.BoxGeometry(0.065, 0.065, 0.34);
   }
 
   public spawnRipple(x: number, z: number, strong = false): void {
@@ -108,6 +110,34 @@ export class PondEffects {
     }
   }
 
+  public spawnElectricBurst(x: number, z: number, count = 12): void {
+    const colors = [PALETTE.electricCyan, PALETTE.electricYellow, PALETTE.electricCore];
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.sparkGeo, mat);
+      mesh.position.set(x, this.waterLevel + 0.35 + Math.random() * 0.25, z);
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.55;
+      mesh.rotation.set(Math.random() * Math.PI, angle, Math.random() * Math.PI);
+      const horizSpeed = 2.6 + Math.random() * 2.8;
+      const vel = new THREE.Vector3(
+        Math.cos(angle) * horizSpeed,
+        2.2 + Math.random() * 2.6,
+        Math.sin(angle) * horizSpeed
+      );
+      this.group.add(mesh);
+      this.droplets.push({
+        mesh,
+        vel,
+        age: 0,
+        maxAge: 0.32 + Math.random() * 0.18,
+      });
+    }
+  }
+
   public update(dt: number): void {
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
@@ -159,5 +189,6 @@ export class PondEffects {
     this.rippleGeo.dispose();
     this.dropletGeo.dispose();
     this.splinterGeo.dispose();
+    this.sparkGeo.dispose();
   }
 }

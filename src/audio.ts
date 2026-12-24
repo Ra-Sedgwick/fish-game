@@ -367,9 +367,18 @@ export class PondAudio {
     this.playPitchSweep(now, 0.32, 240, 620, 'sine', 0.18);
   }
 
-  public playAttack(ironJaws = false): void {
+  public playAttack(style: 'basic' | 'iron_jaws' | 'tesla_coil' = 'basic'): void {
     if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
+    if (style === 'tesla_coil') {
+      // High-voltage electric arc discharge & crackle
+      this.playWaterWhoosh(now, 0.22, 3400, 0.34, true);
+      this.playPitchSweep(now, 0.09, 1950, 520, 'sawtooth', 0.24, 3200);
+      this.playPitchSweep(now + 0.045, 0.11, 2400, 680, 'square', 0.16, 3000);
+      this.playPitchSweep(now + 0.02, 0.16, 320, 140, 'triangle', 0.24);
+      return;
+    }
+    const ironJaws = style === 'iron_jaws';
     // Crisp tail-whip hydro slash + snappy forward lunge pop
     this.playWaterWhoosh(now, 0.2, ironJaws ? 1950 : 1650, ironJaws ? 0.38 : 0.32, true);
     this.playPitchSweep(now, 0.13, 240, 560, 'triangle', 0.22);
@@ -380,19 +389,25 @@ export class PondAudio {
     }
   }
 
-  public playBoatHit(ironJaws = false): void {
+  public playBoatHit(style: 'basic' | 'iron_jaws' | 'tesla_coil' = 'basic'): void {
     if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
+    const heavy = style !== 'basic';
 
     // Punchy hollow wooden hull thud
-    this.playPitchSweep(now, 0.22, ironJaws ? 225 : 195, 56, 'sine', ironJaws ? 0.56 : 0.46);
+    this.playPitchSweep(now, 0.22, heavy ? 225 : 195, 56, 'sine', heavy ? 0.56 : 0.46);
     // Mid-frequency woody knock resonance so it cuts right through combat drones
-    this.playPitchSweep(now, 0.1, ironJaws ? 680 : 540, 210, 'triangle', ironJaws ? 0.38 : 0.3);
+    this.playPitchSweep(now, 0.1, heavy ? 680 : 540, 210, 'triangle', heavy ? 0.38 : 0.3);
     // Crisp splintering wood crunch burst
-    this.playWaterWhoosh(now, 0.17, ironJaws ? 2600 : 2200, ironJaws ? 0.44 : 0.36, true);
-    if (ironJaws) {
+    this.playWaterWhoosh(now, 0.17, heavy ? 2600 : 2200, heavy ? 0.44 : 0.36, true);
+    if (style === 'iron_jaws') {
       // Metallic bite clang overtone
       this.playPitchSweep(now, 0.14, 1480, 620, 'triangle', 0.22);
+    } else if (style === 'tesla_coil') {
+      // Sizzling high-voltage shock zap across the boat
+      this.playPitchSweep(now, 0.12, 2200, 460, 'sawtooth', 0.26, 3600);
+      this.playPitchSweep(now + 0.055, 0.11, 1750, 380, 'square', 0.18, 2800);
+      this.playWaterWhoosh(now + 0.02, 0.16, 4200, 0.28, true);
     }
   }
 

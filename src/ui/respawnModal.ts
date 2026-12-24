@@ -8,6 +8,7 @@ export interface RespawnSummary {
   stageScale: number;
   fishId: FishId;
   hasIronJaws: boolean;
+  hasTeslaCoil: boolean;
 }
 
 /**
@@ -63,7 +64,12 @@ export class RespawnModal {
     this.sunkEl.textContent = String(summary.boatsSunk);
     this.stageEl.textContent = summary.stageName;
     this.overlay.classList.add('visible');
-    this.trophyScene.show(summary.stageScale, summary.fishId, summary.hasIronJaws);
+    this.trophyScene.show(
+      summary.stageScale,
+      summary.fishId,
+      summary.hasIronJaws,
+      summary.hasTeslaCoil
+    );
   }
 
   public hide(): void {
