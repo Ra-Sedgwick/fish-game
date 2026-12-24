@@ -31,6 +31,19 @@ export interface StandingDaleRig {
   cigEmberAnchor: THREE.Object3D;
 }
 
+export interface SwimmingDaleRig {
+  root: THREE.Group;
+  bodyPivot: THREE.Group;
+  headPivot: THREE.Group;
+  capPivot: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  /** Local anchor near the back of Dale's collar/shoulders where the claw grabs him. */
+  grappleAnchor: THREE.Object3D;
+}
+
 export function createTruckerCapGroup(
   makeMat: MaterialFactory = createLowPolyMaterial
 ): THREE.Group {
@@ -436,5 +449,85 @@ export function buildStandingDaleRig(): StandingDaleRig {
     headPivot,
     rodTipLocal: new THREE.Vector3(1.37, 2.13, 0.18),
     cigEmberAnchor,
+  };
+}
+
+/**
+ * Articulated full-body Dale rig for the experimental helicopter rescue:
+ * treads frantically in the pond, then dangles & kicks when snagged by the 3-prong claw.
+ */
+export function buildSwimmingDaleRig(): SwimmingDaleRig {
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
+
+  const makeMat: MaterialFactory = createLowPolyMaterial;
+  const jeansMat = makeMat({ color: PALETTE.jeansNavy, roughness: 0.82 });
+  const bootMat = makeMat({ color: PALETTE.boatWoodDark, roughness: 0.85 });
+  const sleeveMat = makeMat({ color: PALETTE.shirtMaroonLight, roughness: 0.75 });
+  const skinMat = makeMat({ color: PALETTE.fishermanSkin, roughness: 0.75 });
+
+  // Torso centered slightly below grapple anchor so swinging feels weighty
+  addDaleTorsoMeshes(bodyPivot, makeMat, 0.64, 0.05);
+
+  const { headPivot, capPivot } = buildDaleHead(makeMat);
+  headPivot.position.set(0, 0.4, 0.03);
+  bodyPivot.add(headPivot);
+
+  const makeArm = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.27, 0.26, 0.02);
+
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.13), sleeveMat);
+    upper.position.set(side * 0.03, -0.12, 0.02);
+    upper.castShadow = true;
+    pivot.add(upper);
+
+    const fore = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.1), skinMat);
+    fore.position.set(side * 0.05, -0.34, 0.06);
+    fore.rotation.x = -0.35;
+    fore.castShadow = true;
+    pivot.add(fore);
+    return pivot;
+  };
+
+  const leftArmPivot = makeArm(-1);
+  const rightArmPivot = makeArm(1);
+  bodyPivot.add(leftArmPivot, rightArmPivot);
+
+  const makeLeg = (side: -1 | 1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.13, -0.26, 0);
+
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.56, 0.17), jeansMat);
+    leg.position.set(0, -0.26, 0);
+    leg.castShadow = true;
+    pivot.add(leg);
+
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.27), bootMat);
+    boot.position.set(0, -0.56, 0.05);
+    boot.castShadow = true;
+    pivot.add(boot);
+    return pivot;
+  };
+
+  const leftLegPivot = makeLeg(-1);
+  const rightLegPivot = makeLeg(1);
+  bodyPivot.add(leftLegPivot, rightLegPivot);
+
+  const grappleAnchor = new THREE.Object3D();
+  grappleAnchor.position.set(0, 0.34, -0.12);
+  bodyPivot.add(grappleAnchor);
+
+  return {
+    root,
+    bodyPivot,
+    headPivot,
+    capPivot,
+    leftArmPivot,
+    rightArmPivot,
+    leftLegPivot,
+    rightLegPivot,
+    grappleAnchor,
   };
 }

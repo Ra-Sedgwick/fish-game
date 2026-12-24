@@ -52,12 +52,14 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
     ├── assets/
     │   ├── fishModels.ts       # Shared Koi, Catfish & angular fur-trap Iron Jaws 3D builders
     │   ├── squidModel.ts       # Shared 8-tentacle Chef Tako & sushi counter prop builders
-    │   ├── daleModel.ts        # Shared seated/standing Dale, cap & cooler builders
+    │   ├── daleModel.ts        # Shared seated/standing/swimming Dale, cap & cooler builders
+    │   ├── pigChopperModel.ts  # Experimental tactical utility pig helicopter & 3-prong claw builders
     │   └── portraitRenderer.ts # Shared singleton WebGLRenderer for all 3D UI portraits
     ├── entities/
     │   ├── enemy.ts       # Generic Enemy interface, obstacle & strike event contracts
     │   ├── enemyManager.ts# Multi-enemy registry, combat queries & hit routing
     │   ├── boat.ts        # FishermanBoat enemy (outboard motor, steering & lure slam)
+    │   ├── pigRescue.ts   # Experimental pig helicopter grappling rescue sequence
     │   ├── fish.ts        # PlayerFish controller + AmbientMinnow
     │   ├── shop.ts        # Pond-edge Chef Tako Sushi Stall & dock zone
     │   ├── pellets.ts     # Collectible golden pellets spawner

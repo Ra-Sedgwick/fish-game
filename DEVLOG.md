@@ -11,7 +11,7 @@
   * **Territorial Fisherman in a Boat** (`src/entities/boat.ts`, `src/assets/daleModel.ts`): wooden boat with red-and-white bow cooler, compact stern outboard motor (vintage striped cowling, tiller handle, steering pivot, spinning 3-blade propeller, and prop-wash wake), and an articulated Dale Gribble-inspired fisherman (orange trucker cap, aviator sunglasses, maroon overshirt, glowing cigarette with rising smoke puffs, 3-segment flexing rod & 6-segment catenary line). Navigates via look-ahead tangential obstacle avoidance and turn-rate-damped heading. Sinking the boat bursts **3 collectible wriggling Gummy Worms** (`src/entities/worms.ts`) into the pond alongside `+3` bonus pellets and a respawn timer.
   * **Chef Tako's Sushi Stall** (`src/entities/shop.ts`, `src/assets/squidModel.ts`, `src/scenes/shopPortraitScene.ts`): wooden pier shack on the pond edge with striped red/white awning, swaying glowing lanterns, Tuna Maki & Iron Jaws counter displays, glowing dock interaction circle (swimming into the circle automatically opens the shop, with an **Exit Shop** button and zone-exit hysteresis to prevent immediate re-triggering), an animated 8-tentacle **Sushi Chef Squid** NPC, and a live animated 3D shop portrait (sharing `sharedPortraitRenderer`). Combat & enemy attacks suspend cleanly while shopping, with a `0.9s` post-shop grace window.
   * **Adaptive Lo-Fi Ambient Web Audio Music & Punchy SFX** (`src/audio.ts`): slow, detuned Rhodes-style major-9th/7th chords crossfading smoothly into brooding Phrygian/minor drones and underwater heartbeat pulses in combat, paired with a dedicated dry SFX bus, master limiter, and crisp water/wood/reel/metallic/gummy/shop SFX.
-  * Expandable top-right **Debug Menu** (`src/ui/debugMenu.ts`, gated by `SHOW_DEBUG_MENU` in `src/game/gameApp.ts`) for switching fish, toggling Iron Jaws, and adding pellets/worms; 4 ambient minnows, respawning golden pellets, ripple/splash/splinter VFX, and zero-allocation follow/orbit camera (`src/camera.ts`).
+  * Expandable top-right **Debug Menu** (`src/ui/debugMenu.ts`, gated by `SHOW_DEBUG_MENU` in `src/game/gameApp.ts`) for switching fish, toggling Iron Jaws, toggling the experimental **Pig Helicopter Rescue** (`src/entities/pigRescue.ts`, `src/assets/pigChopperModel.ts`, default On), and adding pellets/worms; 4 ambient minnows, respawning golden pellets, ripple/splash/splinter VFX, and zero-allocation follow/orbit camera (`src/camera.ts`).
 
 ### TODO List (Next Up — Full Game Expansion)
 1. [ ] **Menus (Title, Pause & Level Select):** Add a title screen, pause menu (`Esc`), and level selector in `src/ui/` wired through `GameApp.setMode()` (`menu | playing | paused`).
@@ -32,6 +32,12 @@
 ---
 
 ## Milestones
+
+### 2026-12-24 — Experimental Pig Helicopter Rescue Animation (Option B)
+* **Built:**
+  * Added tactical utility helicopter, deadpan aviator-shades pig pilot, and articulated 3-prong mechanical grappling claw builders in `src/assets/pigChopperModel.ts`, plus an articulated full-body `buildSwimmingDaleRig()` in `src/assets/daleModel.ts` and new olive/yellow/pig palette tokens in `src/palette.ts`.
+  * Implemented `PigHelicopterRescue` (`src/entities/pigRescue.ts`, owned & disposed by `LevelManager`): when a fisherman's boat sinks, Dale resurfaces and frantically treads water while a pig-piloted tactical utility helicopter swoops in overhead, lowers a 3-prong grappling claw on a winch cable, snaps onto Dale, hoists him dangling & kicking out of the pond, and flies him off-screen with rotor-wash ripples, water splashes, and procedural rotor/claw/hoist Web Audio SFX (`src/audio.ts`).
+  * Added an **Experimental — Pig Rescue: On / Off** toggle (defaulting to **On**) in `src/ui/debugMenu.ts` wired through `GameApp` (`src/game/gameApp.ts`).
 
 ### 2026-12-24 — Pond Jump, Attack Interrupts & Boat-Slam Finisher Move
 * **Built:**

@@ -334,6 +334,39 @@ export class PondAudio {
     this.playWaterWhoosh(now, 0.25, 2500, 0.48, true);
   }
 
+  public playFishermanResurface(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Bubbly splash pop as Dale breaches back to the surface
+    this.playWaterWhoosh(now, 0.3, 1350, 0.32, true);
+    this.playPitchSweep(now, 0.16, 170, 420, 'sine', 0.22);
+  }
+
+  public playChopperPulse(proximity: number): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.max(0.015, Math.min(1, proximity)) * 0.17;
+    // Soft low-poly rotor blade "thup" pulse
+    this.playPitchSweep(now, 0.068, 92, 46, 'triangle', vol);
+    this.playWaterWhoosh(now, 0.055, 620, vol * 0.72, false);
+  }
+
+  public playClawGrab(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Snappy metallic 3-prong clamp clack
+    this.playPitchSweep(now, 0.07, 1520, 480, 'sawtooth', 0.22, 2400);
+    this.playPitchSweep(now + 0.02, 0.09, 860, 260, 'triangle', 0.28);
+  }
+
+  public playHoistWhoosh(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Winch reel zip + splash as Dale lifts clear of the pond
+    this.playWaterWhoosh(now, 0.26, 1250, 0.28, true);
+    this.playPitchSweep(now, 0.32, 240, 620, 'sine', 0.18);
+  }
+
   public playAttack(ironJaws = false): void {
     if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;

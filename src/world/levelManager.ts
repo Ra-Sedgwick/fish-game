@@ -8,6 +8,7 @@ import { PelletManager } from '../entities/pellets';
 import { GummyWormManager } from '../entities/worms';
 import { PondEffects } from '../entities/effects';
 import { AmbientMinnow } from '../entities/fish';
+import { PigHelicopterRescue } from '../entities/pigRescue';
 import type { PondObstacle } from '../entities/enemy';
 
 export interface ActiveLevel {
@@ -19,6 +20,7 @@ export interface ActiveLevel {
   pellets: PelletManager;
   worms: GummyWormManager;
   effects: PondEffects;
+  pigRescue: PigHelicopterRescue;
   minnows: AmbientMinnow[];
   staticObstacles: PondObstacle[];
 }
@@ -71,6 +73,9 @@ export class LevelManager {
     const effects = new PondEffects(definition.waterLevel);
     root.add(effects.group);
 
+    const pigRescue = new PigHelicopterRescue(definition.waterLevel);
+    root.add(pigRescue.group);
+
     const pellets = new PelletManager(
       definition.waterLevel,
       pond.swimRadius,
@@ -103,6 +108,7 @@ export class LevelManager {
       pellets,
       worms,
       effects,
+      pigRescue,
       minnows,
       staticObstacles,
     };
@@ -119,6 +125,7 @@ export class LevelManager {
     lvl.pellets.dispose();
     lvl.worms.dispose();
     lvl.effects.dispose();
+    lvl.pigRescue.dispose();
     for (const m of lvl.minnows) {
       m.dispose();
     }

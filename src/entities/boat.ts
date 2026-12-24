@@ -561,6 +561,10 @@ export class FishermanBoat implements Enemy {
     return { hit: true, sunk: true, impactX, impactZ };
   }
 
+  public suppressDeathProp(): void {
+    this.capFloatGroup.visible = false;
+  }
+
   private beginSinking(): void {
     this.state = 'sinking';
     this.attackPhase = 'idle';

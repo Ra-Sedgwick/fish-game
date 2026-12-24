@@ -3,6 +3,7 @@ import { FISH_CATALOG, type FishId } from '../data/fishCatalog';
 export interface DebugMenuCallbacks {
   onSelectFish: (fishId: FishId) => void;
   onToggleIronJaws: () => void;
+  onTogglePigRescue: () => void;
   onAddPellets: (amount: number) => void;
   onAddWorms: (amount: number) => void;
 }
@@ -17,6 +18,7 @@ export class DebugMenu {
   private readonly panel: HTMLDivElement;
   private readonly fishButtons = new Map<FishId, HTMLButtonElement>();
   private readonly jawsBtn: HTMLButtonElement;
+  private readonly pigRescueBtn: HTMLButtonElement;
   private expanded = false;
 
   constructor(mountContainer: HTMLElement, enabled: boolean, callbacks: DebugMenuCallbacks) {
@@ -60,6 +62,12 @@ export class DebugMenu {
             <button class="debug-btn worm-accent" data-add-worms="10" type="button">+10</button>
           </div>
         </div>
+        <div class="debug-section">
+          <span class="debug-label">Experimental</span>
+          <div class="debug-row">
+            <button class="debug-btn" id="dbg-pig-rescue-toggle" type="button">Pig Rescue: On</button>
+          </div>
+        </div>
       </div>
     `;
     mountContainer.appendChild(this.wrap);
@@ -67,6 +75,7 @@ export class DebugMenu {
     this.toggleBtn = this.wrap.querySelector('#debug-toggle-btn') as HTMLButtonElement;
     this.panel = this.wrap.querySelector('#debug-panel') as HTMLDivElement;
     this.jawsBtn = this.wrap.querySelector('#dbg-jaws-toggle') as HTMLButtonElement;
+    this.pigRescueBtn = this.wrap.querySelector('#dbg-pig-rescue-toggle') as HTMLButtonElement;
 
     this.toggleBtn.addEventListener('click', () => {
       this.expanded = !this.expanded;
@@ -83,6 +92,7 @@ export class DebugMenu {
     }
 
     this.jawsBtn.addEventListener('click', () => callbacks.onToggleIronJaws());
+    this.pigRescueBtn.addEventListener('click', () => callbacks.onTogglePigRescue());
 
     this.wrap.querySelectorAll<HTMLButtonElement>('[data-add-pellets]').forEach((btn) => {
       const amt = Number(btn.dataset.addPellets ?? '1');
@@ -95,11 +105,17 @@ export class DebugMenu {
     });
   }
 
-  public refresh(activeFish: FishId, hasIronJaws: boolean): void {
+  public refresh(
+    activeFish: FishId,
+    hasIronJaws: boolean,
+    experimentalPigRescue: boolean
+  ): void {
     for (const [id, btn] of this.fishButtons) {
       btn.classList.toggle('active', id === activeFish);
     }
     this.jawsBtn.classList.toggle('active', hasIronJaws);
     this.jawsBtn.textContent = hasIronJaws ? 'On (2 DMG)' : 'Off (1 DMG)';
+    this.pigRescueBtn.classList.toggle('active', experimentalPigRescue);
+    this.pigRescueBtn.textContent = experimentalPigRescue ? 'Pig Rescue: On' : 'Pig Rescue: Off';
   }
 }

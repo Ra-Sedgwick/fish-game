@@ -48,6 +48,7 @@ export class GameApp {
   private attackQueued = false;
   private postShopGraceTimer = 0;
   private awaitingShopZoneExit = false;
+  private experimentalPigRescue = true;
   private pointerDownPos: { x: number; y: number } | null = null;
   private readonly tmpFinisherPos = new THREE.Vector3();
 
@@ -108,6 +109,14 @@ export class GameApp {
       onToggleIronJaws: () => {
         this.audio.unlock();
         this.toggleIronJawsDebug();
+      },
+      onTogglePigRescue: () => {
+        this.audio.unlock();
+        this.experimentalPigRescue = !this.experimentalPigRescue;
+        if (!this.experimentalPigRescue) {
+          this.levelManager.active.pigRescue.cancel();
+        }
+        this.syncUi();
       },
       onAddPellets: (amount) => {
         this.audio.unlock();
@@ -302,7 +311,11 @@ export class GameApp {
       activeFish: this.state.activeFish,
       ownedUpgrades: this.state.ownedUpgrades,
     });
-    this.debugMenu.refresh(this.state.activeFish, this.playerFish.hasIronJaws);
+    this.debugMenu.refresh(
+      this.state.activeFish,
+      this.playerFish.hasIronJaws,
+      this.experimentalPigRescue
+    );
   }
 
   private addScore(points: number): boolean {
@@ -338,6 +351,7 @@ export class GameApp {
 
     this.playerFish.respawn();
     this.levelManager.active.enemies.resetAllForNewRun();
+    this.levelManager.active.pigRescue.cancel();
     this.setMode('playing');
     this.syncUi();
 
@@ -582,6 +596,10 @@ export class GameApp {
             level.effects.spawnSplash(result.impactX, result.impactZ, PALETTE.pelletCore, 8);
             const leveledUp = this.addScore(finishTarget.pelletReward);
             level.worms.spawnBurst(result.impactX, result.impactZ, finishTarget.wormReward);
+            if (this.experimentalPigRescue) {
+              finishTarget.suppressDeathProp?.();
+              level.pigRescue.trigger(result.impactX, result.impactZ, this.camera.position);
+            }
             this.audio.playFinisherSlam();
             this.audio.playBoatSink();
             if (!leveledUp) {
@@ -685,6 +703,14 @@ export class GameApp {
           this.state.combatMemoryTimer = 0;
           const leveledUp = this.addScore(enemy.pelletReward);
           level.worms.spawnBurst(enemy.group.position.x, enemy.group.position.z, enemy.wormReward);
+          if (this.experimentalPigRescue) {
+            enemy.suppressDeathProp?.();
+            level.pigRescue.trigger(
+              enemy.group.position.x,
+              enemy.group.position.z,
+              this.camera.position
+            );
+          }
           this.audio.playBoatSink();
           if (!leveledUp) {
             this.hud.showToast('Boat Sunk! Grab the Gummy Worms!');
@@ -760,6 +786,23 @@ export class GameApp {
       },
       (lx, lz) => level.effects.spawnRipple(lx, lz, false)
     );
+
+    level.pigRescue.update(dt, elapsed, {
+      onRipple: (rx, rz, strong) => level.effects.spawnRipple(rx, rz, strong),
+      onSplash: (sx, sz, color, count) => level.effects.spawnSplash(sx, sz, color, count),
+      onResurface: () => {
+        if (!isShopping) this.audio.playFishermanResurface();
+      },
+      onChopperPulse: (proximity) => {
+        if (!isShopping) this.audio.playChopperPulse(proximity);
+      },
+      onClawGrab: () => {
+        if (!isShopping) this.audio.playClawGrab();
+      },
+      onHoistStart: () => {
+        if (!isShopping) this.audio.playHoistWhoosh();
+      },
+    });
 
     level.effects.update(dt);
     this.cameraController.update(

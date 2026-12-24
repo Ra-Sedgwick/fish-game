@@ -59,6 +59,7 @@ export interface Enemy {
   onPlayerJumpInZone(playerPos: THREE.Vector3): EnemyJumpResponse;
   prepareForFinisher(): void;
   triggerFinisherSink(): EnemyDamageResult;
+  suppressDeathProp?(): void;
   tryDamage(
     attackerPos: THREE.Vector3,
     attackHeading: number,

@@ -116,6 +116,18 @@ export const PALETTE = {
   ironLight: 0xe2ecf5,
   ironMid: 0x90a3b2,
   ironDark: 0x465463,
+
+  // Experimental tactical utility pig rescue chopper (Concept B)
+  chopperOliveLight: 0x628270,
+  chopperOliveDark: 0x3b5347,
+  chopperYellowLight: 0xf7cf38,
+  chopperYellowDark: 0xd99f1c,
+  chopperGlass: 0x325066,
+  chopperDarkMetal: 0x2f3844,
+  pigPinkLight: 0xffa6be,
+  pigPinkDark: 0xe37898,
+  pigSnout: 0xffc4d4,
+  pigEarInner: 0xd65b82,
 } as const;
 
 export type GradientAxis = 'x' | 'y' | 'z';
