@@ -18,7 +18,10 @@ export class SushiShop {
   public readonly group = new THREE.Group();
   public readonly obstacle: PondObstacle;
   public readonly zoneCenter = new THREE.Vector3();
-  public readonly zoneRadius = 3.05;
+  /** Auto-enter trigger radius matching the glowing circle in front of the stall. */
+  public readonly zoneRadius = 1.5;
+  /** Wider greeting radius where Chef Tako waves as the player approaches. */
+  private readonly greetRadius = 3.2;
 
   private readonly stallGroup = new THREE.Group();
   private readonly takoRig: ChefTakoRig;
@@ -78,10 +81,10 @@ export class SushiShop {
     this.group.add(this.zoneInner);
   }
 
-  public isPlayerInRange(playerPos: THREE.Vector3): boolean {
+  public isPlayerInRange(playerPos: THREE.Vector3, margin = 0): boolean {
     return (
       Math.hypot(playerPos.x - this.zoneCenter.x, playerPos.z - this.zoneCenter.z) <=
-      this.zoneRadius
+      this.zoneRadius + margin
     );
   }
 
@@ -300,8 +303,9 @@ export class SushiShop {
   }
 
   public update(dt: number, time: number, playerPos: THREE.Vector3, playerAlive: boolean): boolean {
-    this.playerInRange = playerAlive && this.isPlayerInRange(playerPos);
-    const targetExc = this.playerInRange ? 1 : 0;
+    const dist = Math.hypot(playerPos.x - this.zoneCenter.x, playerPos.z - this.zoneCenter.z);
+    this.playerInRange = playerAlive && dist <= this.zoneRadius;
+    const targetExc = playerAlive && dist <= this.greetRadius ? 1 : 0;
     this.excitement = THREE.MathUtils.lerp(
       this.excitement,
       targetExc,

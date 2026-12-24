@@ -25,7 +25,7 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
 | `W` / `A` / `S` / `D` or Arrow Keys | Swim forward, reverse, and steer |
 | `Left Click` or `F` | Basic lunge / Iron Jaws bite attack (ram & sink the fisherman's boat) |
 | `Space` or `Shift` | Dash burst with wake ripples & splash |
-| `E` or Click Dock Prompt | Open / close Chef Tako's Sushi Stall when near the pond-edge dock |
+| Swim into Shop Circle | Automatically open Chef Tako's Sushi Stall (`Esc` or **Exit Shop** to close) |
 | Left-Click + Drag | Orbit camera around the pond |
 | Mouse Wheel | Zoom camera in / out |
 | `Enter` / `Space` / `R` | Respawn after reaching 0 HP |
@@ -70,7 +70,7 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
     │   ├── trophyScene.ts       # Animated 3D death trophy vignette (uses shared assets)
     │   └── shopPortraitScene.ts # Animated 3D Chef Tako portrait (uses shared assets)
     ├── ui/
-    │   ├── hud.ts         # Top stat bar, combat bar, dock prompt & toasts
+    │   ├── hud.ts         # Top stat bar, combat bar & toasts
     │   ├── shopModal.ts   # Data-driven shop modal rendered from upgradeCatalog
     │   ├── respawnModal.ts# Belly Up! death modal hosting TrophyCatchScene
     │   └── debugMenu.ts   # Collapsible top-right Debug Menu (SHOW_DEBUG_MENU flag)

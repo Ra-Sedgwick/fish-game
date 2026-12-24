@@ -54,7 +54,7 @@ export class ShopModal {
         <div class="shop-items">${itemsHtml}</div>
         <div class="shop-footer">
           <span class="shop-tip">Sink fisherman boats to collect Gummy Worms</span>
-          <button class="shop-close-btn" id="shop-close-btn" type="button">Keep Swimming</button>
+          <button class="shop-close-btn" id="shop-close-btn" type="button">Exit Shop</button>
         </div>
       </div>
     `;

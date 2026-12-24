@@ -1,12 +1,11 @@
 export interface HudCallbacks {
   onToggleSound: () => boolean;
-  onOpenShop: () => void;
 }
 
 /**
  * Owns the persistent gameplay HUD overlay: player health pips, pellets, worms,
  * boats sunk, stage, dash bar, sound toggle, contextual enemy combat bar,
- * dock shop prompt, and toast notifications.
+ * and toast notifications.
  */
 export class GameHud {
   public readonly topRightContainer: HTMLDivElement;
@@ -23,7 +22,6 @@ export class GameHud {
   private readonly boatTitleEl: HTMLElement;
   private readonly boatHpPipsWrap: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
-  private readonly shopPromptBtn: HTMLButtonElement;
   private toastTimeout: number | undefined;
 
   constructor(mountRoot: HTMLElement, initialStageName: string, callbacks: HudCallbacks) {
@@ -77,7 +75,6 @@ export class GameHud {
           <span><span class="kbd">WASD</span> / <span class="kbd">Arrows</span> Swim</span>
           <span><span class="kbd">Click</span> / <span class="kbd">F</span> Attack</span>
           <span><span class="kbd">Space</span> Dash</span>
-          <span><span class="kbd">E</span> Shop</span>
           <span><span class="kbd">Drag</span> Orbit</span>
         </div>
       </div>
@@ -99,13 +96,6 @@ export class GameHud {
     this.toastEl.className = 'toast';
     mountRoot.appendChild(this.toastEl);
 
-    this.shopPromptBtn = document.createElement('button');
-    this.shopPromptBtn.type = 'button';
-    this.shopPromptBtn.className = 'shop-prompt';
-    this.shopPromptBtn.id = 'shop-prompt';
-    this.shopPromptBtn.innerHTML = `<span class="kbd">E</span> Open Chef Tako's Sushi Stall`;
-    mountRoot.appendChild(this.shopPromptBtn);
-
     this.topRightContainer = hud.querySelector('#hud-top-right') as HTMLDivElement;
     this.scoreEl = hud.querySelector('#score-val')!;
     this.wormEl = hud.querySelector('#worm-val')!;
@@ -120,10 +110,6 @@ export class GameHud {
     this.soundBtn.addEventListener('click', () => {
       const muted = callbacks.onToggleSound();
       this.soundBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';
-    });
-
-    this.shopPromptBtn.addEventListener('click', () => {
-      callbacks.onOpenShop();
     });
   }
 
@@ -175,10 +161,6 @@ export class GameHud {
     for (let i = 0; i < pips.length; i++) {
       pips[i].classList.toggle('filled', i < hp);
     }
-  }
-
-  public setShopPromptVisible(visible: boolean): void {
-    this.shopPromptBtn.classList.toggle('visible', visible);
   }
 
   public showToast(text: string): void {

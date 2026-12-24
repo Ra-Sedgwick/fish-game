@@ -47,6 +47,7 @@ export class GameApp {
   private dashQueued = false;
   private attackQueued = false;
   private postShopGraceTimer = 0;
+  private awaitingShopZoneExit = false;
   private pointerDownPos: { x: number; y: number } | null = null;
 
   constructor(mountRoot: HTMLElement) {
@@ -88,10 +89,6 @@ export class GameApp {
       onToggleSound: () => {
         this.audio.unlock();
         return this.audio.toggleMute();
-      },
-      onOpenShop: () => {
-        this.audio.unlock();
-        this.openShop();
       },
     });
 
@@ -155,6 +152,7 @@ export class GameApp {
   public loadLevel(levelId: string): void {
     const def = getLevelDefinition(levelId);
     this.state.levelId = def.id;
+    this.awaitingShopZoneExit = false;
     this.levelManager.load(def);
     this.playerFish.setSpawnPoint(def.playerSpawn.x, def.playerSpawn.z, def.playerSpawn.heading);
     this.playerFish.group.position.set(def.playerSpawn.x, -0.32, def.playerSpawn.z);
@@ -170,6 +168,7 @@ export class GameApp {
     if (prevMode === 'shop') {
       this.shopModal.hide();
       this.postShopGraceTimer = 0.9;
+      this.awaitingShopZoneExit = true;
     }
     if (prevMode === 'dead') {
       this.respawnModal.hide();
@@ -333,6 +332,7 @@ export class GameApp {
     this.state.boatsSunk = 0;
     this.state.stageIndex = 0;
     this.state.combatMemoryTimer = 0;
+    this.awaitingShopZoneExit = false;
 
     this.playerFish.respawn();
     this.levelManager.active.enemies.resetAllForNewRun();
@@ -367,7 +367,7 @@ export class GameApp {
       }
 
       if (this.state.mode === 'shop') {
-        if ((code === 'Escape' || code === 'KeyE' || code === 'KeyB') && !e.repeat) {
+        if (code === 'Escape' && !e.repeat) {
           this.closeShop();
         }
         return;
@@ -375,14 +375,10 @@ export class GameApp {
 
       if (this.state.mode !== 'playing') return;
 
-      if ((code === 'KeyE' || code === 'KeyB') && this.state.nearShop && !e.repeat) {
-        this.openShop();
-        return;
-      }
       if ((code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && !e.repeat) {
         this.dashQueued = true;
       }
-      if ((code === 'KeyF' || code === 'KeyE' || code === 'KeyJ') && !e.repeat) {
+      if ((code === 'KeyF' || code === 'KeyJ') && !e.repeat) {
         this.attackQueued = true;
       }
       this.keys.add(code);
@@ -448,13 +444,6 @@ export class GameApp {
 
   private update(dt: number, elapsed: number): void {
     const level = this.levelManager.active;
-    const input = this.readSwimInput();
-    const isPlaying = this.state.mode === 'playing';
-    const isShopping = this.state.mode === 'shop';
-    if (isPlaying && this.postShopGraceTimer > 0) {
-      this.postShopGraceTimer = Math.max(0, this.postShopGraceTimer - dt);
-    }
-    const combatActive = isPlaying && this.postShopGraceTimer <= 0;
 
     level.pond.update(elapsed, dt);
 
@@ -464,7 +453,29 @@ export class GameApp {
       this.playerFish.group.position,
       this.playerFish.isAlive
     );
-    this.hud.setShopPromptVisible(this.state.nearShop && isPlaying && this.playerFish.isAlive);
+
+    if (this.awaitingShopZoneExit) {
+      if (
+        !this.playerFish.isAlive ||
+        !level.shop.isPlayerInRange(this.playerFish.group.position, 0.35)
+      ) {
+        this.awaitingShopZoneExit = false;
+      }
+    } else if (
+      this.state.nearShop &&
+      this.state.mode === 'playing' &&
+      this.playerFish.isAlive
+    ) {
+      this.openShop();
+    }
+
+    const input = this.readSwimInput();
+    const isPlaying = this.state.mode === 'playing';
+    const isShopping = this.state.mode === 'shop';
+    if (isPlaying && this.postShopGraceTimer > 0) {
+      this.postShopGraceTimer = Math.max(0, this.postShopGraceTimer - dt);
+    }
+    const combatActive = isPlaying && this.postShopGraceTimer <= 0;
 
     // Update all level enemies (background patrol/animations continue, but attacks suspend while shopping)
     level.enemies.update({
