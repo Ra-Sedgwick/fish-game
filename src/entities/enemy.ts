@@ -20,6 +20,12 @@ export interface EnemyStrikeEvent {
   damage: number;
 }
 
+export interface EnemyJumpResponse {
+  inZone: boolean;
+  interrupted: boolean;
+  wobbled: boolean;
+}
+
 export interface EnemyUpdateContext {
   dt: number;
   time: number;
@@ -44,10 +50,15 @@ export interface Enemy {
   readonly hp: number;
   readonly collisionRadius: number;
   readonly isTargetable: boolean;
+  readonly isFinishable: boolean;
   readonly wormReward: number;
   readonly pelletReward: number;
 
   getWorldPosition(target: THREE.Vector3): THREE.Vector3;
+  isInAttackZone(playerPos: THREE.Vector3): boolean;
+  onPlayerJumpInZone(playerPos: THREE.Vector3): EnemyJumpResponse;
+  prepareForFinisher(): void;
+  triggerFinisherSink(): EnemyDamageResult;
   tryDamage(
     attackerPos: THREE.Vector3,
     attackHeading: number,

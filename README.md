@@ -24,7 +24,7 @@ Open `http://fisher-killer.localhost:5173/` (or `http://127.0.0.1:5173/`) in you
 | --- | --- |
 | `W` / `A` / `S` / `D` or Arrow Keys | Swim forward, reverse, and steer |
 | `Left Click` or `F` | Basic lunge / Iron Jaws bite attack (ram & sink the fisherman's boat) |
-| `Space` or `Shift` | Dash burst with wake ripples & splash |
+| `Space` or `Shift` | Jump out of the pond (wobbles boats & interrupts attacks in an enemy's attack zone; triggers a boat-crushing **Finisher** when an enemy is close to death) |
 | Swim into Shop Circle | Automatically open Chef Tako's Sushi Stall (`Esc` or **Exit Shop** to close) |
 | Left-Click + Drag | Orbit camera around the pond |
 | Mouse Wheel | Zoom camera in / out |

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {
   Enemy,
   EnemyDamageResult,
+  EnemyJumpResponse,
   EnemyUpdateContext,
   PondObstacle,
 } from './enemy';
@@ -9,6 +10,11 @@ import type {
 export interface EnemyHitInfo {
   enemy: Enemy;
   result: EnemyDamageResult;
+}
+
+export interface EnemyJumpInfo {
+  enemy: Enemy;
+  response: EnemyJumpResponse;
 }
 
 /**
@@ -62,6 +68,35 @@ export class EnemyManager {
       }
     }
     return hits;
+  }
+
+  public findFinishableInZone(playerPos: THREE.Vector3): Enemy | null {
+    let best: Enemy | null = null;
+    let bestDist = Infinity;
+    for (const enemy of this.enemies) {
+      if (!enemy.isTargetable || !enemy.isFinishable || !enemy.isInAttackZone(playerPos)) {
+        continue;
+      }
+      enemy.getWorldPosition(this.tmpPos);
+      const d = Math.hypot(playerPos.x - this.tmpPos.x, playerPos.z - this.tmpPos.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = enemy;
+      }
+    }
+    return best;
+  }
+
+  public notifyPlayerJump(playerPos: THREE.Vector3): EnemyJumpInfo[] {
+    const affected: EnemyJumpInfo[] = [];
+    for (const enemy of this.enemies) {
+      if (!enemy.isTargetable) continue;
+      const response = enemy.onPlayerJumpInZone(playerPos);
+      if (response.inZone) {
+        affected.push({ enemy, response });
+      }
+    }
+    return affected;
   }
 
   public findClosestTargetable(

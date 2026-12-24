@@ -7,7 +7,7 @@
 * **What Works:**
   * Octagonal low-poly diorama pond (`src/world/pond.ts`, `src/world/levelManager.ts`) matching Tinh Hoang's flat-shaded gradient aesthetic ([ART_REFERENCE.md](./ART_REFERENCE.md)).
   * Animated translucent turquoise water surface, warm sandy pond bed, exposed boulders with foam rings & moss caps, tiered mint-emerald grass banks, segmented palms, confetti-leaf trees, bobbing lily pads with lotus blooms, drifting flat-bottomed clouds, and ambient floating leaf shards.
-  * Articulated player fish (`src/entities/fish.ts`, `src/assets/fishModels.ts`) — starts as a marigold-orange koi and can transform into a river **Catfish** (broad shovel head, 6 backward-swept animated barbels, forked tail, dedicated Catfish stage names) via **Tuna Maki**, plus mount gleaming chomping **fur-trap Iron Jaws** (`2×` bite damage & extended reach). Smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, dash burst with cooldown, lunge attack (`Left Click` or `F`), **5-HP health system** (knockback, invulnerability frames, color-coded HUD pips, `+1 HP` heal on golden pellets, belly-up death animation, and **Belly Up! Respawn modal** with animated 3D trophy vignette reflecting your active fish & Iron Jaws), and 5 growth stages.
+  * Articulated player fish (`src/entities/fish.ts`, `src/assets/fishModels.ts`) — starts as a marigold-orange koi and can transform into a river **Catfish** (broad shovel head, 6 backward-swept animated barbels, forked tail, dedicated Catfish stage names) via **Tuna Maki**, plus mount gleaming chomping **fur-trap Iron Jaws** (`2×` bite damage & extended reach). Smooth steering, turning bank, speed-linked tail wag, obstacle slide-off, arcing pond **Jump** (`Space` / `Shift`) that leaps out of the water (wobbling boats and interrupting enemy attacks when jumping inside an enemy's attack zone, and launching a **Boat-Slam Finisher** onto near-death boats to crush and sink them for both Koi and Catfish), lunge attack (`Left Click` or `F`), **5-HP health system** (knockback, invulnerability frames, color-coded HUD pips, `+1 HP` heal on golden pellets, belly-up death animation, and **Belly Up! Respawn modal** with animated 3D trophy vignette reflecting your active fish & Iron Jaws), and 5 growth stages.
   * **Territorial Fisherman in a Boat** (`src/entities/boat.ts`, `src/assets/daleModel.ts`): wooden boat with red-and-white bow cooler, compact stern outboard motor (vintage striped cowling, tiller handle, steering pivot, spinning 3-blade propeller, and prop-wash wake), and an articulated Dale Gribble-inspired fisherman (orange trucker cap, aviator sunglasses, maroon overshirt, glowing cigarette with rising smoke puffs, 3-segment flexing rod & 6-segment catenary line). Navigates via look-ahead tangential obstacle avoidance and turn-rate-damped heading. Sinking the boat bursts **3 collectible wriggling Gummy Worms** (`src/entities/worms.ts`) into the pond alongside `+3` bonus pellets and a respawn timer.
   * **Chef Tako's Sushi Stall** (`src/entities/shop.ts`, `src/assets/squidModel.ts`, `src/scenes/shopPortraitScene.ts`): wooden pier shack on the pond edge with striped red/white awning, swaying glowing lanterns, Tuna Maki & Iron Jaws counter displays, glowing dock interaction circle (swimming into the circle automatically opens the shop, with an **Exit Shop** button and zone-exit hysteresis to prevent immediate re-triggering), an animated 8-tentacle **Sushi Chef Squid** NPC, and a live animated 3D shop portrait (sharing `sharedPortraitRenderer`). Combat & enemy attacks suspend cleanly while shopping, with a `0.9s` post-shop grace window.
   * **Adaptive Lo-Fi Ambient Web Audio Music & Punchy SFX** (`src/audio.ts`): slow, detuned Rhodes-style major-9th/7th chords crossfading smoothly into brooding Phrygian/minor drones and underwater heartbeat pulses in combat, paired with a dedicated dry SFX bus, master limiter, and crisp water/wood/reel/metallic/gummy/shop SFX.
@@ -23,7 +23,7 @@
 7. [ ] **Hide Debug Menu for Release:** Flip `SHOW_DEBUG_MENU` to `false` (or gate behind a dev hotkey / URL flag) before shipping.
 
 ### Future Backlog Ideas
-* [ ] Leaping out of the water (arcing jump on dash or dedicated jump key with splashdown).
+* [ ] Additional fish-specific finisher animations beyond the default boat-slam crush.
 * [ ] Underwater diving / depth control (`Q`/`E` or vertical pitch) with underwater bubbles and caustics.
 * [ ] Skimming dragonflies or surface bugs to chase and leap for bonus points.
 * [ ] Time-of-day lighting toggle (sunny midday, golden sunset, lantern-lit twilight).
@@ -32,6 +32,14 @@
 ---
 
 ## Milestones
+
+### 2026-12-24 — Pond Jump, Attack Interrupts & Boat-Slam Finisher Move
+* **Built:**
+  * Replaced **Dash** with **Jump** (`Space` / `Shift`) in `src/entities/fish.ts`, `src/game/gameApp.ts`, `src/ui/hud.ts`, and `src/audio.ts`: all fish types now launch in a parabolic leap out of the pond with pitch-up takeoff, airborne tail flick, dive-in re-entry, takeoff/splashdown ripples & splashes, and water-breach/plunge SFX.
+  * Added generic jump-interaction and finisher hooks to `Enemy` (`src/entities/enemy.ts`), `EnemyManager` (`src/entities/enemyManager.ts`), and `FishermanBoat` (`src/entities/boat.ts`):
+    * Jumping inside an enemy's attack zone rocks/wobbles the boat heavily, jolts Dale, and immediately cancels any active attack windup/strike (with `Attack Interrupted!` toast & wobble SFX).
+    * Jumping inside a near-death enemy's attack zone (`isFinishable`, `1 HP` on the boat, highlighted by `Space: Finisher!` on the combat bar) launches a 3-phase **Boat-Slam Finisher** for both Koi and Catfish: soaring vault onto the boat deck, crushing impact that sinks the boat in a burst of splinters and Gummy Worms, and a bounce back into clear water.
+  * Removed the `Drag Orbit` text hint from the bottom HUD controls pill while preserving mouse-drag orbit camera functionality (`src/ui/hud.ts`).
 
 ### 2026-12-24 — Shop Auto-Entry, Input Cleanup & Scoped Testing Guidelines
 * **Changed:**

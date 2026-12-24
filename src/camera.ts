@@ -87,9 +87,10 @@ export class PondCameraController {
 
     this.distance = THREE.MathUtils.lerp(this.distance, this.targetDistance, Math.min(1, dt * 7));
 
+    const lookY = fishPosition.y > 0 ? fishPosition.y * 0.42 + 0.35 : fishPosition.y + 0.35;
     this.desiredLookTarget.set(
       fishPosition.x * 0.78,
-      fishPosition.y + 0.35,
+      lookY,
       fishPosition.z * 0.78
     );
     this.lookTarget.lerp(this.desiredLookTarget, Math.min(1, dt * 6));

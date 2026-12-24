@@ -4,7 +4,7 @@ export interface HudCallbacks {
 
 /**
  * Owns the persistent gameplay HUD overlay: player health pips, pellets, worms,
- * boats sunk, stage, dash bar, sound toggle, contextual enemy combat bar,
+ * boats sunk, stage, jump bar, sound toggle, contextual enemy combat bar,
  * and toast notifications.
  */
 export class GameHud {
@@ -14,12 +14,13 @@ export class GameHud {
   private readonly wormEl: HTMLElement;
   private readonly sunkEl: HTMLElement;
   private readonly stageEl: HTMLElement;
-  private readonly dashFillEl: HTMLElement;
+  private readonly jumpFillEl: HTMLElement;
   private readonly soundBtn: HTMLButtonElement;
   private readonly playerHpPips: HTMLDivElement[];
 
   private readonly boatHud: HTMLDivElement;
   private readonly boatTitleEl: HTMLElement;
+  private readonly combatTagEl: HTMLElement;
   private readonly boatHpPipsWrap: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
   private toastTimeout: number | undefined;
@@ -62,8 +63,8 @@ export class GameHud {
           </div>
           <div class="divider"></div>
           <div class="dash-wrap">
-            <span class="stat-label">Dash</span>
-            <div class="dash-track"><div class="dash-fill" id="dash-fill"></div></div>
+            <span class="stat-label">Jump</span>
+            <div class="dash-track"><div class="dash-fill" id="jump-fill"></div></div>
           </div>
         </div>
         <div class="hud-top-right" id="hud-top-right">
@@ -74,8 +75,7 @@ export class GameHud {
         <div class="controls-pill">
           <span><span class="kbd">WASD</span> / <span class="kbd">Arrows</span> Swim</span>
           <span><span class="kbd">Click</span> / <span class="kbd">F</span> Attack</span>
-          <span><span class="kbd">Space</span> Dash</span>
-          <span><span class="kbd">Drag</span> Orbit</span>
+          <span><span class="kbd">Space</span> Jump</span>
         </div>
       </div>
     `;
@@ -86,7 +86,7 @@ export class GameHud {
     this.boatHud.innerHTML = `
       <div class="boat-hud-header">
         <span class="boat-title" id="boat-title">Fisherman's Boat</span>
-        <span class="combat-tag">In Combat</span>
+        <span class="combat-tag" id="combat-tag">In Combat</span>
       </div>
       <div class="hp-pips" id="boat-hp-pips"></div>
     `;
@@ -101,10 +101,11 @@ export class GameHud {
     this.wormEl = hud.querySelector('#worm-val')!;
     this.sunkEl = hud.querySelector('#sunk-val')!;
     this.stageEl = hud.querySelector('#stage-val')!;
-    this.dashFillEl = hud.querySelector('#dash-fill')!;
+    this.jumpFillEl = hud.querySelector('#jump-fill')!;
     this.soundBtn = hud.querySelector('#sound-btn') as HTMLButtonElement;
     this.playerHpPips = Array.from(hud.querySelectorAll<HTMLDivElement>('#player-hp-pips .player-hp-pip'));
     this.boatTitleEl = this.boatHud.querySelector('#boat-title')!;
+    this.combatTagEl = this.boatHud.querySelector('#combat-tag')!;
     this.boatHpPipsWrap = this.boatHud.querySelector('#boat-hp-pips') as HTMLDivElement;
 
     this.soundBtn.addEventListener('click', () => {
@@ -129,8 +130,8 @@ export class GameHud {
     this.stageEl.textContent = stageName;
   }
 
-  public setDashRatio(ratio: number): void {
-    this.dashFillEl.style.width = `${Math.round(ratio * 100)}%`;
+  public setJumpRatio(ratio: number): void {
+    this.jumpFillEl.style.width = `${Math.round(ratio * 100)}%`;
   }
 
   public setPlayerHp(hp: number): void {
@@ -145,10 +146,18 @@ export class GameHud {
     }
   }
 
-  public setEnemyHud(visible: boolean, title = "Fisherman's Boat", hp = 0, maxHp = 3): void {
+  public setEnemyHud(
+    visible: boolean,
+    title = "Fisherman's Boat",
+    hp = 0,
+    maxHp = 3,
+    finishable = false
+  ): void {
     this.boatHud.classList.toggle('visible', visible);
+    this.boatHud.classList.toggle('finishable', visible && finishable);
     if (!visible) return;
     this.boatTitleEl.textContent = title;
+    this.combatTagEl.textContent = finishable ? 'Space: Finisher!' : 'In Combat';
     if (this.boatHpPipsWrap.childElementCount !== maxHp) {
       this.boatHpPipsWrap.innerHTML = '';
       for (let i = 0; i < maxHp; i++) {

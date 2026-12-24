@@ -17,13 +17,24 @@ import type { PondObstacle } from './enemy';
 export interface SwimInput {
   forward: number; // -1..1
   turn: number; // -1..1 (left positive)
-  dashPressed: boolean;
+  jumpPressed: boolean;
   attackPressed: boolean;
 }
 
+interface FinisherMoveState {
+  elapsed: number;
+  startPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  landingPos: THREE.Vector3;
+  impactDelivered: boolean;
+  onImpact: () => void;
+  getLiveTargetPos?: (out: THREE.Vector3) => void;
+}
+
 /**
- * Player fish controller: handles swimming physics, dash, attack lunge, health/death,
- * and dynamically swaps articulated fish models & equipment from src/assets/fishModels.ts.
+ * Player fish controller: handles swimming physics, pond leap/jump, boat-slam finisher,
+ * attack lunge, health/death, and dynamically swaps articulated fish models & equipment
+ * from src/assets/fishModels.ts.
  */
 export class PlayerFish {
   public readonly group = new THREE.Group();
@@ -33,9 +44,9 @@ export class PlayerFish {
   public hp = 5;
   public fishId: FishId = 'koi';
   public hasIronJaws = false;
-  public dashCooldown = 0;
-  public readonly dashDuration = 0.45;
-  public readonly dashMaxCooldown = 1.6;
+  public jumpCooldown = 0;
+  public readonly jumpDuration = 0.72;
+  public readonly jumpMaxCooldown = 1.45;
 
   private readonly modelRoot = new THREE.Group();
   private readonly attackArcMesh: THREE.Mesh;
@@ -51,7 +62,8 @@ export class PlayerFish {
   private speedMult = 1.0;
 
   private swimPhase = 0;
-  private dashTimer = 0;
+  private jumpTimer = 0;
+  private finisher: FinisherMoveState | null = null;
   private attackTimer = 0;
   private attackCooldown = 0;
   private hurtInvulnTimer = 0;
@@ -143,8 +155,20 @@ export class PlayerFish {
     return this.hp > 0;
   }
 
-  public get isDashing(): boolean {
-    return this.dashTimer > 0;
+  public get isJumping(): boolean {
+    return this.jumpTimer > 0;
+  }
+
+  public get isInFinisher(): boolean {
+    return this.finisher !== null;
+  }
+
+  public get isAirborne(): boolean {
+    return this.jumpTimer > 0 || this.finisher !== null;
+  }
+
+  public get canJump(): boolean {
+    return this.isAlive && this.jumpCooldown <= 0 && !this.isJumping && !this.isInFinisher;
   }
 
   public get isAttacking(): boolean {
@@ -159,9 +183,68 @@ export class PlayerFish {
     return 1 + this.damageBonus;
   }
 
-  public get dashReadyRatio(): number {
-    if (this.dashCooldown <= 0) return 1;
-    return THREE.MathUtils.clamp(1 - this.dashCooldown / this.dashMaxCooldown, 0, 1);
+  public get jumpReadyRatio(): number {
+    if (this.jumpCooldown <= 0) return 1;
+    return THREE.MathUtils.clamp(1 - this.jumpCooldown / this.jumpMaxCooldown, 0, 1);
+  }
+
+  /**
+   * Launches the default boat-slam finisher move (works for all fish types):
+   * vaults high out of the pond, slams directly onto the target boat to sink it,
+   * then springs back into clear water.
+   */
+  public startBoatSlamFinisher(
+    targetPos: THREE.Vector3,
+    swimRadius: number,
+    onImpact: () => void,
+    getLiveTargetPos?: (out: THREE.Vector3) => void
+  ): void {
+    const startPos = this.group.position.clone();
+    const dx = targetPos.x - startPos.x;
+    const dz = targetPos.z - startPos.z;
+    const dist = Math.max(0.01, Math.hypot(dx, dz));
+    const dirX = dx / dist;
+    const dirZ = dz / dist;
+
+    this.heading = Math.atan2(dirX, dirZ);
+    this.group.rotation.y = this.heading;
+    this.jumpTimer = 0;
+    this.attackTimer = 0;
+    this.jumpCooldown = this.jumpMaxCooldown;
+    this.hurtInvulnTimer = Math.max(this.hurtInvulnTimer, 1.65);
+    this.knockbackVel.set(0, 0, 0);
+    this.speed = 6.2 * this.speedMult;
+
+    // Choose a clean splashdown point past the boat (clamped safely inside swimRadius)
+    let landX = targetPos.x + dirX * 2.25;
+    let landZ = targetPos.z + dirZ * 2.25;
+    const landR = Math.hypot(landX, landZ);
+    const maxR = swimRadius - 1.0;
+    if (landR > maxR && landR > 0.01) {
+      // Bounce back toward pond center if boat is right against the bank
+      landX = targetPos.x - dirX * 2.15;
+      landZ = targetPos.z - dirZ * 2.15;
+      const altR = Math.hypot(landX, landZ);
+      if (altR > maxR && altR > 0.01) {
+        landX = (landX / altR) * maxR;
+        landZ = (landZ / altR) * maxR;
+      }
+    }
+
+    this.finisher = {
+      elapsed: 0,
+      startPos,
+      targetPos: targetPos.clone(),
+      landingPos: new THREE.Vector3(landX, -0.34, landZ),
+      impactDelivered: false,
+      onImpact,
+      getLiveTargetPos,
+    };
+  }
+
+  public cancelFinisher(): void {
+    this.finisher = null;
+    this.jumpTimer = 0;
   }
 
   public takeDamage(
@@ -194,8 +277,9 @@ export class PlayerFish {
     this.hp = this.maxHp;
     this.speed = 0;
     this.heading = this.spawnHeading;
-    this.dashCooldown = 0;
-    this.dashTimer = 0;
+    this.jumpCooldown = 0;
+    this.jumpTimer = 0;
+    this.finisher = null;
     this.attackCooldown = 0;
     this.attackTimer = 0;
     this.hurtInvulnTimer = 1.5;
@@ -221,7 +305,8 @@ export class PlayerFish {
     swimRadius: number,
     obstacles: readonly PondObstacle[],
     onRipple: (x: number, z: number, strong: boolean) => void,
-    onDashStart: () => void,
+    onJumpStart: () => void,
+    onJumpLand: () => void,
     onAttackStart: () => void
   ): void {
     if (this.hurtInvulnTimer > 0) this.hurtInvulnTimer = Math.max(0, this.hurtInvulnTimer - dt);
@@ -236,6 +321,8 @@ export class PlayerFish {
 
     // Belly-up floating animation while dead
     if (!this.isAlive) {
+      this.finisher = null;
+      this.jumpTimer = 0;
       this.attackArcMesh.visible = false;
       this.group.position.addScaledVector(this.knockbackVel, dt);
       this.knockbackVel.multiplyScalar(Math.exp(-5.0 * dt));
@@ -260,13 +347,27 @@ export class PlayerFish {
       return;
     }
 
-    // Handle dash & attack timers
-    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-    if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+    // Handle jump & attack timers
+    if (this.jumpCooldown > 0) this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
     if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     if (this.attackTimer > 0) this.attackTimer = Math.max(0, this.attackTimer - dt);
 
-    if (input.attackPressed && this.attackCooldown <= 0) {
+    // Choreographed boat-slam finisher move (takes priority until splashdown)
+    if (this.finisher) {
+      this.updateFinisher(dt, time, onRipple, onJumpLand);
+      return;
+    }
+
+    const wasJumping = this.jumpTimer > 0;
+    if (this.jumpTimer > 0) {
+      this.jumpTimer = Math.max(0, this.jumpTimer - dt);
+      if (wasJumping && this.jumpTimer <= 0) {
+        onRipple(this.group.position.x, this.group.position.z, true);
+        onJumpLand();
+      }
+    }
+
+    if (input.attackPressed && this.attackCooldown <= 0 && !this.isJumping) {
       this.attackTimer = this.attackDuration;
       this.attackCooldown = this.attackMaxCooldown;
       this.speed = Math.max(this.speed, 7.6 * this.speedMult);
@@ -274,12 +375,13 @@ export class PlayerFish {
       onAttackStart();
     }
 
-    if (input.dashPressed && this.dashCooldown <= 0) {
-      this.dashTimer = this.dashDuration;
-      this.dashCooldown = this.dashMaxCooldown;
-      this.speed = Math.max(this.speed, 7.8 * this.speedMult);
+    if (input.jumpPressed && this.canJump) {
+      this.jumpTimer = this.jumpDuration;
+      this.jumpCooldown = this.jumpMaxCooldown;
+      this.attackTimer = 0;
+      this.speed = Math.max(this.speed, 6.8 * this.speedMult);
       onRipple(this.group.position.x, this.group.position.z, true);
-      onDashStart();
+      onJumpStart();
     }
 
     // Animate attack crescent shockwave & Iron Jaws chomp
@@ -318,21 +420,24 @@ export class PlayerFish {
     }
 
     // Smooth steering & acceleration
-    const maxSpeed = (this.isDashing || this.isAttacking ? 8.6 : 4.9) * this.speedMult;
-    const accel = this.isDashing || this.isAttacking ? 18.0 : 10.5;
-    const drag = 4.2;
+    const maxSpeed = (this.isJumping ? 7.2 : this.isAttacking ? 8.6 : 4.9) * this.speedMult;
+    const accel = this.isJumping ? 6.5 : this.isAttacking ? 18.0 : 10.5;
+    const drag = this.isJumping ? 1.1 : 4.2;
 
-    if (input.forward !== 0) {
+    if (input.forward !== 0 && !this.isJumping) {
       const targetVel = input.forward > 0 ? maxSpeed * input.forward : -1.9 * this.speedMult;
       this.speed = THREE.MathUtils.lerp(this.speed, targetVel, Math.min(1, accel * dt));
-    } else if (this.isDashing || this.isAttacking) {
+    } else if (this.isAttacking) {
       this.speed = THREE.MathUtils.lerp(this.speed, maxSpeed, Math.min(1, 10 * dt));
+    } else if (this.isJumping) {
+      this.speed *= Math.exp(-drag * dt);
     } else {
       this.speed *= Math.exp(-drag * dt);
       if (Math.abs(this.speed) < 0.02) this.speed = 0;
     }
 
-    const turnRate = 2.95 * (0.62 + 0.38 * Math.min(1, Math.abs(this.speed) / 4.0));
+    const turnScale = this.isJumping ? 0.45 : 1.0;
+    const turnRate = 2.95 * turnScale * (0.62 + 0.38 * Math.min(1, Math.abs(this.speed) / 4.0));
     this.heading += input.turn * turnRate * dt;
 
     const dx = Math.sin(this.heading) * this.speed * dt;
@@ -366,14 +471,19 @@ export class PlayerFish {
       }
     }
 
-    // Subtle vertical bobbing + shallow dash/attack skim
-    const baseDepth = this.isAttacking ? -0.14 : this.isDashing ? -0.18 : -0.34;
-    const targetY = baseDepth + Math.sin(time * 2.6) * 0.055;
-    this.group.position.y = THREE.MathUtils.lerp(
-      this.group.position.y,
-      targetY,
-      Math.min(1, 7 * dt)
-    );
+    // Vertical height: dramatic out-of-pond parabolic leap when jumping, otherwise bobbing
+    const jumpProgress = this.isJumping ? 1 - this.jumpTimer / this.jumpDuration : 0;
+    if (this.isJumping) {
+      this.group.position.y = -0.34 + Math.sin(jumpProgress * Math.PI) * 2.55;
+    } else {
+      const baseDepth = this.isAttacking ? -0.14 : -0.34;
+      const targetY = baseDepth + Math.sin(time * 2.6) * 0.055;
+      this.group.position.y = THREE.MathUtils.lerp(
+        this.group.position.y,
+        targetY,
+        Math.min(1, 7 * dt)
+      );
+    }
 
     // Smooth scale growth
     this.currentScale = THREE.MathUtils.lerp(
@@ -381,28 +491,30 @@ export class PlayerFish {
       this.targetScale,
       Math.min(1, 4.5 * dt)
     );
-    const lungeStretch = this.isAttacking ? 1.12 : 1.0;
+    const lungeStretch = this.isAttacking ? 1.12 : this.isJumping ? 1.07 : 1.0;
     this.modelRoot.scale.set(
       this.currentScale,
       this.currentScale,
       this.currentScale * lungeStretch
     );
 
-    // Expressive swimming animation
+    // Expressive swimming & airborne leap animation
     const speedRatio = Math.min(1.8, Math.abs(this.speed) / 4.5);
-    const wagFreq = 5.2 + speedRatio * 9.5 + (this.isAttacking ? 10 : 0);
+    const wagFreq =
+      5.2 + speedRatio * 9.5 + (this.isAttacking ? 10 : 0) + (this.isJumping ? 11 : 0);
     this.swimPhase += dt * wagFreq;
 
-    const wagAmp = 0.24 + speedRatio * 0.34 + (this.isAttacking ? 0.25 : 0);
+    const wagAmp =
+      0.24 + speedRatio * 0.34 + (this.isAttacking ? 0.25 : 0) + (this.isJumping ? 0.22 : 0);
     const finFlutter = Math.sin(this.swimPhase * 0.85) * (0.15 + speedRatio * 0.18);
 
     if (this.activeRig) {
       this.activeRig.tailPivot.rotation.y = Math.sin(this.swimPhase) * wagAmp - input.turn * 0.22;
-      this.activeRig.leftFinPivot.rotation.y = finFlutter;
-      this.activeRig.rightFinPivot.rotation.y = -finFlutter;
+      this.activeRig.leftFinPivot.rotation.y = finFlutter + (this.isJumping ? 0.28 : 0);
+      this.activeRig.rightFinPivot.rotation.y = -finFlutter - (this.isJumping ? 0.28 : 0);
 
       for (const b of this.activeRig.barbels) {
-        const sweepBack = b.side * Math.min(0.42, speedRatio * 0.26);
+        const sweepBack = b.side * Math.min(0.42, speedRatio * 0.26 + (this.isJumping ? 0.18 : 0));
         const turnSweep = -input.turn * 0.22;
         const wiggle = Math.sin(this.swimPhase * 0.75 + b.side) * b.amp * (0.5 + speedRatio * 0.5);
         b.pivot.rotation.y = b.baseYaw + sweepBack + turnSweep + wiggle;
@@ -411,24 +523,134 @@ export class PlayerFish {
     }
 
     this.modelRoot.rotation.y = -Math.sin(this.swimPhase) * (0.04 + speedRatio * 0.06);
-    const targetBank = -input.turn * (0.16 + speedRatio * 0.14);
+    const targetBank = this.isJumping
+      ? Math.sin(jumpProgress * Math.PI * 2) * 0.22
+      : -input.turn * (0.16 + speedRatio * 0.14);
     this.bankAngle = THREE.MathUtils.lerp(this.bankAngle, targetBank, Math.min(1, 8 * dt));
     this.modelRoot.rotation.z = this.bankAngle;
-    this.modelRoot.rotation.x = this.isAttacking
-      ? -0.16
-      : this.isDashing
-        ? -0.08
+    this.modelRoot.rotation.x = this.isJumping
+      ? -Math.cos(jumpProgress * Math.PI) * 0.72
+      : this.isAttacking
+        ? -0.16
         : Math.sin(time * 2.6) * 0.03;
 
     this.group.rotation.y = this.heading;
 
-    if (Math.abs(this.speed) > 0.65) {
-      this.rippleAccumulator += dt * (this.isDashing ? 7.5 : 2.6 + speedRatio * 1.4);
+    if (!this.isJumping && Math.abs(this.speed) > 0.65) {
+      this.rippleAccumulator += dt * (2.6 + speedRatio * 1.4);
       if (this.rippleAccumulator >= 1) {
         this.rippleAccumulator = 0;
         const wakeX = this.group.position.x - Math.sin(this.heading) * 0.5 * this.currentScale;
         const wakeZ = this.group.position.z - Math.cos(this.heading) * 0.5 * this.currentScale;
-        onRipple(wakeX, wakeZ, this.isDashing);
+        onRipple(wakeX, wakeZ, false);
+      }
+    }
+  }
+
+  private updateFinisher(
+    dt: number,
+    time: number,
+    onRipple: (x: number, z: number, strong: boolean) => void,
+    onJumpLand: () => void
+  ): void {
+    const f = this.finisher;
+    if (!f) return;
+
+    const launchDur = 0.48;
+    const slamHoldDur = 0.24;
+    const bounceDur = 0.34;
+    const totalDur = launchDur + slamHoldDur + bounceDur;
+
+    f.elapsed += dt;
+    this.attackArcMesh.visible = false;
+
+    if (f.elapsed < launchDur && f.getLiveTargetPos) {
+      f.getLiveTargetPos(f.targetPos);
+    }
+
+    this.swimPhase += dt * 22;
+    const wagAmp = 0.55;
+
+    if (f.elapsed < launchDur) {
+      // Phase 1: High vault straight onto the boat deck
+      const t = THREE.MathUtils.clamp(f.elapsed / launchDur, 0, 1);
+      const horizT = 1 - Math.pow(1 - t, 2);
+      const x = THREE.MathUtils.lerp(f.startPos.x, f.targetPos.x, horizT);
+      const z = THREE.MathUtils.lerp(f.startPos.z, f.targetPos.z, horizT);
+      // Parabola from -0.34 up to ~3.05 peak and down onto the boat deck at +0.86
+      const linearY = THREE.MathUtils.lerp(-0.34, 0.86, t);
+      const y = linearY + Math.sin(t * Math.PI) * 2.85;
+
+      this.group.position.set(x, y, z);
+      this.heading = Math.atan2(f.targetPos.x - f.startPos.x, f.targetPos.z - f.startPos.z);
+      this.group.rotation.y = this.heading;
+      this.modelRoot.rotation.x = -Math.cos(t * Math.PI) * 0.82;
+      this.modelRoot.rotation.z = Math.sin(t * Math.PI * 2) * 0.32;
+      this.modelRoot.scale.set(
+        this.currentScale * 1.06,
+        this.currentScale * 1.06,
+        this.currentScale * 1.15
+      );
+
+      if (this.hasIronJaws) {
+        const jawOpen = Math.sin(t * Math.PI) * 0.65;
+        this.ironJawsRig.upperJawPivot.rotation.x = -jawOpen;
+        this.ironJawsRig.lowerJawPivot.rotation.x = jawOpen;
+      }
+    } else if (f.elapsed < launchDur + slamHoldDur) {
+      // Phase 2: Impact & drive the boat under the water!
+      if (!f.impactDelivered) {
+        f.impactDelivered = true;
+        f.onImpact();
+      }
+      const subT = (f.elapsed - launchDur) / slamHoldDur;
+      const deckY = THREE.MathUtils.lerp(0.84, 0.22, subT);
+      this.group.position.set(f.targetPos.x, deckY, f.targetPos.z);
+      this.modelRoot.rotation.x = THREE.MathUtils.lerp(0.45, 0.08, subT);
+      this.modelRoot.rotation.z = Math.sin(time * 36) * 0.42;
+      this.modelRoot.scale.set(
+        this.currentScale * (1.16 - subT * 0.1),
+        this.currentScale * (0.86 + subT * 0.12),
+        this.currentScale * 1.08
+      );
+
+      if (this.hasIronJaws) {
+        this.ironJawsRig.upperJawPivot.rotation.x = -0.04;
+        this.ironJawsRig.lowerJawPivot.rotation.x = 0.04;
+      }
+    } else if (f.elapsed < totalDur) {
+      // Phase 3: Celebratory spring off the sinking wreck back into the pond
+      const subT = THREE.MathUtils.clamp((f.elapsed - launchDur - slamHoldDur) / bounceDur, 0, 1);
+      const x = THREE.MathUtils.lerp(f.targetPos.x, f.landingPos.x, subT);
+      const z = THREE.MathUtils.lerp(f.targetPos.z, f.landingPos.z, subT);
+      const linearY = THREE.MathUtils.lerp(0.22, -0.34, subT);
+      const y = linearY + Math.sin(subT * Math.PI) * 1.35;
+
+      this.group.position.set(x, y, z);
+      this.heading = Math.atan2(f.landingPos.x - f.targetPos.x, f.landingPos.z - f.targetPos.z);
+      this.group.rotation.y = this.heading;
+      this.modelRoot.rotation.x = -Math.cos(subT * Math.PI) * 0.62;
+      this.modelRoot.rotation.z = 0;
+      this.modelRoot.scale.setScalar(this.currentScale);
+    } else {
+      // Splashdown back in pond
+      this.group.position.copy(f.landingPos);
+      this.modelRoot.rotation.set(0, 0, 0);
+      this.modelRoot.scale.setScalar(this.currentScale);
+      this.speed = 3.2 * this.speedMult;
+      this.finisher = null;
+      onRipple(this.group.position.x, this.group.position.z, true);
+      onJumpLand();
+      return;
+    }
+
+    if (this.activeRig) {
+      this.activeRig.tailPivot.rotation.y = Math.sin(this.swimPhase) * wagAmp;
+      this.activeRig.leftFinPivot.rotation.y = 0.34;
+      this.activeRig.rightFinPivot.rotation.y = -0.34;
+      for (const b of this.activeRig.barbels) {
+        b.pivot.rotation.y =
+          b.baseYaw + b.side * 0.38 + Math.sin(this.swimPhase * 0.8 + b.side) * b.amp;
       }
     }
   }

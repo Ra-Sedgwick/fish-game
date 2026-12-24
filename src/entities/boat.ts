@@ -11,6 +11,7 @@ import type { Waypoint2D } from '../data/levelCatalog';
 import type {
   Enemy,
   EnemyDamageResult,
+  EnemyJumpResponse,
   EnemyUpdateContext,
   PondObstacle,
 } from './enemy';
@@ -105,6 +106,7 @@ export class FishermanBoat implements Enemy {
   private respawnTimer = 0;
   private rippleTimer = 0;
   private smokeTimer = 0;
+  private finisherStunTimer = 0;
 
   // Territorial close-range lure slam state
   private attackPhase: AttackPhase = 'idle';
@@ -472,8 +474,106 @@ export class FishermanBoat implements Enemy {
     return this.state === 'patrolling' && this.hp > 0;
   }
 
+  public get isFinishable(): boolean {
+    return this.isTargetable && this.hp <= Math.max(1, Math.floor(this.maxHp * 0.35));
+  }
+
   public getWorldPosition(target: THREE.Vector3): THREE.Vector3 {
     return target.copy(this.group.position);
+  }
+
+  public isInAttackZone(playerPos: THREE.Vector3): boolean {
+    if (!this.isTargetable) return false;
+    const distToBoat = Math.hypot(
+      playerPos.x - this.group.position.x,
+      playerPos.z - this.group.position.z
+    );
+    if (distToBoat <= this.attackTriggerRange) return true;
+    if (this.attackPhase === 'windup' || this.attackPhase === 'strike') {
+      const distToTelegraph = Math.hypot(
+        playerPos.x - this.strikeTarget.x,
+        playerPos.z - this.strikeTarget.z
+      );
+      if (distToTelegraph <= this.strikeRadius + 0.75) return true;
+    }
+    return false;
+  }
+
+  public onPlayerJumpInZone(playerPos: THREE.Vector3): EnemyJumpResponse {
+    if (!this.isInAttackZone(playerPos)) {
+      return { inZone: false, interrupted: false, wobbled: false };
+    }
+
+    // Heavy wave wobble & fisherman balance jolt
+    this.rockImpulse = Math.max(this.rockImpulse, 0.88);
+    this.pitchImpulse = 0.24;
+    this.hitJolt = Math.max(this.hitJolt, 1.15);
+
+    const pushX = this.group.position.x - playerPos.x;
+    const pushZ = this.group.position.z - playerPos.z;
+    const pushLen = Math.max(0.01, Math.hypot(pushX, pushZ));
+    this.recoilVel.x += (pushX / pushLen) * 2.1;
+    this.recoilVel.z += (pushZ / pushLen) * 2.1;
+
+    let interrupted = false;
+    if (
+      this.attackPhase === 'windup' ||
+      (this.attackPhase === 'strike' && !this.strikeDelivered)
+    ) {
+      interrupted = true;
+      this.attackPhase = 'cooldown';
+      this.attackTimer = 1.6;
+      this.strikeDelivered = false;
+      this.telegraphGroup.visible = false;
+    } else if (this.attackPhase === 'idle') {
+      // Briefly throw off Dale's footing so he can't immediately start a cast mid-wobble
+      this.attackPhase = 'cooldown';
+      this.attackTimer = 0.75;
+    }
+
+    return { inZone: true, interrupted, wobbled: true };
+  }
+
+  public prepareForFinisher(): void {
+    if (!this.isTargetable) return;
+    this.finisherStunTimer = 1.1;
+    this.attackPhase = 'idle';
+    this.attackTimer = 0;
+    this.strikeDelivered = false;
+    this.telegraphGroup.visible = false;
+    this.rockImpulse = Math.max(this.rockImpulse, 0.55);
+    this.hitJolt = Math.max(this.hitJolt, 1.0);
+  }
+
+  public triggerFinisherSink(): EnemyDamageResult {
+    const impactX = this.group.position.x;
+    const impactZ = this.group.position.z;
+    if (!this.isTargetable) {
+      return { hit: false, sunk: false, impactX, impactZ };
+    }
+    this.hp = 0;
+    this.finisherStunTimer = 0;
+    this.hitFlashTimer = 0.28;
+    this.rockImpulse = 1.15;
+    this.pitchImpulse = -0.35;
+    this.hitJolt = 1.4;
+    this.beginSinking();
+    return { hit: true, sunk: true, impactX, impactZ };
+  }
+
+  private beginSinking(): void {
+    this.state = 'sinking';
+    this.attackPhase = 'idle';
+    this.telegraphGroup.visible = false;
+    this.sinkProgress = 0;
+    this.bobberMesh.visible = false;
+    this.setLineVisible(false);
+    for (const puff of this.smokePuffs) {
+      puff.mesh.visible = false;
+    }
+    this.capFloatGroup.visible = true;
+    this.capFloatGroup.position.set(0.15, 0.12, 0.1);
+    this.capFloatGroup.rotation.set(0.08, this.heading, 0.1);
   }
 
   public resetForNewRun(): void {
@@ -484,6 +584,7 @@ export class FishermanBoat implements Enemy {
     this.strikeDelivered = false;
     this.hitCooldown = 0;
     this.hitFlashTimer = 0;
+    this.finisherStunTimer = 0;
     this.rockImpulse = 0;
     this.pitchImpulse = 0;
     this.hitJolt = 0;
@@ -541,18 +642,7 @@ export class FishermanBoat implements Enemy {
     const impactZ = THREE.MathUtils.lerp(this.group.position.z, snoutZ, 0.5);
 
     if (this.hp <= 0) {
-      this.state = 'sinking';
-      this.attackPhase = 'idle';
-      this.telegraphGroup.visible = false;
-      this.sinkProgress = 0;
-      this.bobberMesh.visible = false;
-      this.setLineVisible(false);
-      for (const puff of this.smokePuffs) {
-        puff.mesh.visible = false;
-      }
-      this.capFloatGroup.visible = true;
-      this.capFloatGroup.position.set(0.15, 0.12, 0.1);
-      this.capFloatGroup.rotation.set(0.08, this.heading, 0.1);
+      this.beginSinking();
       return { hit: true, sunk: true, impactX, impactZ };
     }
 
@@ -1032,6 +1122,9 @@ export class FishermanBoat implements Enemy {
     } = ctx;
 
     if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
+    if (this.finisherStunTimer > 0) {
+      this.finisherStunTimer = Math.max(0, this.finisherStunTimer - dt);
+    }
 
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
@@ -1073,12 +1166,14 @@ export class FishermanBoat implements Enemy {
         playerPos.z - this.group.position.z
       );
 
-      if (!playerTargetable && this.attackPhase !== 'idle') {
+      const canAttack = playerTargetable && this.finisherStunTimer <= 0;
+
+      if (!canAttack && this.attackPhase !== 'idle') {
         this.attackPhase = 'idle';
         this.telegraphGroup.visible = false;
       } else if (this.attackPhase === 'idle') {
         this.telegraphGroup.visible = false;
-        if (playerTargetable && distToPlayer <= this.attackTriggerRange) {
+        if (canAttack && distToPlayer <= this.attackTriggerRange) {
           this.attackPhase = 'windup';
           this.attackTimer = this.windupDuration;
           this.strikeDelivered = false;

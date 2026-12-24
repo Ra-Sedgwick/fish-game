@@ -44,11 +44,12 @@ export class GameApp {
   private readonly keys = new Set<string>();
   private readonly dynamicObstacles: PondObstacle[] = [];
 
-  private dashQueued = false;
+  private jumpQueued = false;
   private attackQueued = false;
   private postShopGraceTimer = 0;
   private awaitingShopZoneExit = false;
   private pointerDownPos: { x: number; y: number } | null = null;
+  private readonly tmpFinisherPos = new THREE.Vector3();
 
   constructor(mountRoot: HTMLElement) {
     // 1. Renderer & Camera
@@ -153,6 +154,7 @@ export class GameApp {
     const def = getLevelDefinition(levelId);
     this.state.levelId = def.id;
     this.awaitingShopZoneExit = false;
+    this.playerFish.cancelFinisher();
     this.levelManager.load(def);
     this.playerFish.setSpawnPoint(def.playerSpawn.x, def.playerSpawn.z, def.playerSpawn.heading);
     this.playerFish.group.position.set(def.playerSpawn.x, -0.32, def.playerSpawn.z);
@@ -207,7 +209,7 @@ export class GameApp {
 
   private clearQueuedInput(): void {
     this.keys.clear();
-    this.dashQueued = false;
+    this.jumpQueued = false;
     this.attackQueued = false;
   }
 
@@ -376,7 +378,7 @@ export class GameApp {
       if (this.state.mode !== 'playing') return;
 
       if ((code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') && !e.repeat) {
-        this.dashQueued = true;
+        this.jumpQueued = true;
       }
       if ((code === 'KeyF' || code === 'KeyJ') && !e.repeat) {
         this.attackQueued = true;
@@ -413,9 +415,9 @@ export class GameApp {
 
   private readSwimInput(): SwimInput {
     if (this.state.mode !== 'playing') {
-      this.dashQueued = false;
+      this.jumpQueued = false;
       this.attackQueued = false;
-      return { forward: 0, turn: 0, dashPressed: false, attackPressed: false };
+      return { forward: 0, turn: 0, jumpPressed: false, attackPressed: false };
     }
     const forward =
       (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
@@ -424,11 +426,11 @@ export class GameApp {
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0) -
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0);
 
-    const dashPressed = this.dashQueued;
+    const jumpPressed = this.jumpQueued;
     const attackPressed = this.attackQueued;
-    this.dashQueued = false;
+    this.jumpQueued = false;
     this.attackQueued = false;
-    return { forward, turn, dashPressed, attackPressed };
+    return { forward, turn, jumpPressed, attackPressed };
   }
 
   private startLoop(): void {
@@ -464,7 +466,8 @@ export class GameApp {
     } else if (
       this.state.nearShop &&
       this.state.mode === 'playing' &&
-      this.playerFish.isAlive
+      this.playerFish.isAlive &&
+      !this.playerFish.isInFinisher
     ) {
       this.openShop();
     }
@@ -484,7 +487,7 @@ export class GameApp {
       swimRadius: level.pond.swimRadius,
       obstacles: level.staticObstacles,
       playerPos: this.playerFish.group.position,
-      playerTargetable: this.playerFish.isAlive && combatActive,
+      playerTargetable: this.playerFish.isAlive && combatActive && !this.playerFish.isInFinisher,
       onRipple: (rx, rz, strong) => level.effects.spawnRipple(rx, rz, strong),
       onWindupStart: () => {
         if (!combatActive) return;
@@ -537,6 +540,59 @@ export class GameApp {
       level.enemies.collectObstacles(this.dynamicObstacles);
     }
 
+    // Check for boat-slam Finisher Move when jumping inside a near-death enemy's attack zone
+    if (isPlaying && input.jumpPressed && this.playerFish.canJump) {
+      const finishTarget = level.enemies.findFinishableInZone(this.playerFish.group.position);
+      if (finishTarget) {
+        input.jumpPressed = false;
+        finishTarget.prepareForFinisher();
+        finishTarget.getWorldPosition(this.tmpFinisherPos);
+
+        level.effects.spawnRipple(
+          this.playerFish.group.position.x,
+          this.playerFish.group.position.z,
+          true
+        );
+        level.effects.spawnSplash(
+          this.playerFish.group.position.x,
+          this.playerFish.group.position.z,
+          PALETTE.foam,
+          11
+        );
+        level.effects.spawnSplash(
+          this.playerFish.group.position.x,
+          this.playerFish.group.position.z,
+          PALETTE.waterShallow,
+          6
+        );
+        this.audio.playJumpLaunch(true);
+
+        this.playerFish.startBoatSlamFinisher(
+          this.tmpFinisherPos,
+          level.pond.swimRadius,
+          () => {
+            const result = finishTarget.triggerFinisherSink();
+            if (!result.sunk) return;
+            this.state.boatsSunk++;
+            this.hud.setBoatsSunk(this.state.boatsSunk);
+            this.state.combatMemoryTimer = 0;
+            level.effects.spawnRipple(result.impactX, result.impactZ, true);
+            level.effects.spawnSplinters(result.impactX, result.impactZ, 26);
+            level.effects.spawnSplash(result.impactX, result.impactZ, PALETTE.foam, 16);
+            level.effects.spawnSplash(result.impactX, result.impactZ, PALETTE.pelletCore, 8);
+            const leveledUp = this.addScore(finishTarget.pelletReward);
+            level.worms.spawnBurst(result.impactX, result.impactZ, finishTarget.wormReward);
+            this.audio.playFinisherSlam();
+            this.audio.playBoatSink();
+            if (!leveledUp) {
+              this.hud.showToast('Boat Crushed! Grab the Gummy Worms!');
+            }
+          },
+          (out) => finishTarget.getWorldPosition(out)
+        );
+      }
+    }
+
     this.playerFish.update(
       dt,
       elapsed,
@@ -549,9 +605,45 @@ export class GameApp {
           this.playerFish.group.position.x,
           this.playerFish.group.position.z,
           PALETTE.foam,
-          7
+          9
         );
-        this.audio.playDash();
+        level.effects.spawnSplash(
+          this.playerFish.group.position.x,
+          this.playerFish.group.position.z,
+          PALETTE.waterShallow,
+          5
+        );
+        this.audio.playJumpLaunch(false);
+
+        const affected = level.enemies.notifyPlayerJump(this.playerFish.group.position);
+        if (affected.length > 0) {
+          let anyInterrupted = false;
+          for (const { enemy, response } of affected) {
+            enemy.getWorldPosition(this.tmpFinisherPos);
+            level.effects.spawnRipple(this.tmpFinisherPos.x, this.tmpFinisherPos.z, true);
+            this.state.combatMemoryTimer = Math.max(this.state.combatMemoryTimer, 6.0);
+            if (response.interrupted) anyInterrupted = true;
+          }
+          this.audio.playBoatWobble(anyInterrupted);
+          if (anyInterrupted) {
+            this.hud.showToast('Attack Interrupted!');
+          }
+        }
+      },
+      () => {
+        level.effects.spawnSplash(
+          this.playerFish.group.position.x,
+          this.playerFish.group.position.z,
+          PALETTE.foam,
+          10
+        );
+        level.effects.spawnSplash(
+          this.playerFish.group.position.x,
+          this.playerFish.group.position.z,
+          PALETTE.waterShallow,
+          5
+        );
+        this.audio.playJumpSplashdown();
       },
       () => {
         level.effects.spawnSplash(
@@ -631,7 +723,8 @@ export class GameApp {
       inCombat && !this.state.nearShop && closest !== null,
       closest?.enemy.displayName,
       closest?.enemy.hp,
-      closest?.enemy.maxHp
+      closest?.enemy.maxHp,
+      closest?.enemy.isFinishable ?? false
     );
 
     for (const m of level.minnows) {
@@ -675,6 +768,6 @@ export class GameApp {
       this.playerFish.heading,
       this.playerFish.speed
     );
-    this.hud.setDashRatio(this.playerFish.dashReadyRatio);
+    this.hud.setJumpRatio(this.playerFish.jumpReadyRatio);
   }
 }

@@ -293,11 +293,45 @@ export class PondAudio {
     }
   }
 
-  public playDash(): void {
+  public playJumpLaunch(finisher = false): void {
     if (this.muted || !this.ctx || !this.sfxBus) return;
     const now = this.ctx.currentTime;
-    this.playWaterWhoosh(now, 0.26, 950, 0.24, true);
-    this.playPitchSweep(now, 0.16, 180, 360, 'sine', 0.14);
+    // Crisp water breach whoosh + buoyant upward leap sweep
+    this.playWaterWhoosh(now, finisher ? 0.34 : 0.26, finisher ? 1650 : 1250, finisher ? 0.36 : 0.28, true);
+    this.playPitchSweep(now, finisher ? 0.28 : 0.2, 190, finisher ? 640 : 480, 'sine', finisher ? 0.24 : 0.18);
+    if (finisher) {
+      this.playPitchSweep(now + 0.04, 0.24, 330, 880, 'triangle', 0.16);
+    }
+  }
+
+  public playJumpSplashdown(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Juicy plop & bubbly re-entry splash
+    this.playWaterWhoosh(now, 0.28, 1150, 0.3, true);
+    this.playPitchSweep(now, 0.16, 360, 95, 'sine', 0.24);
+  }
+
+  public playBoatWobble(interrupted = false): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Hollow wooden hull slosh + creak when a jump rocks the boat
+    this.playPitchSweep(now, 0.24, 175, 72, 'triangle', 0.32);
+    this.playWaterWhoosh(now, 0.26, 980, 0.32, true);
+    if (interrupted) {
+      // Snappy disrupt chime so the player hears the cancelled attack clearly
+      this.playPitchSweep(now + 0.02, 0.14, 720, 440, 'triangle', 0.2);
+      this.playDryAndWetKey(587.33, now + 0.04, 0.35, 0.15, 1900);
+    }
+  }
+
+  public playFinisherSlam(): void {
+    if (this.muted || !this.ctx || !this.sfxBus) return;
+    const now = this.ctx.currentTime;
+    // Heavy body-slam crunch onto the wooden deck
+    this.playPitchSweep(now, 0.28, 260, 42, 'sine', 0.62);
+    this.playPitchSweep(now, 0.15, 780, 180, 'triangle', 0.42);
+    this.playWaterWhoosh(now, 0.25, 2500, 0.48, true);
   }
 
   public playAttack(ironJaws = false): void {

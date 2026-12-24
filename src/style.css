@@ -213,6 +213,15 @@ canvas {
   transform: translateX(-50%) translateY(0);
 }
 
+.boat-hud.finishable {
+  border-color: rgba(255, 209, 102, 0.9);
+  box-shadow: 0 10px 30px rgba(255, 179, 54, 0.32);
+}
+
+.boat-hud.finishable .combat-tag {
+  color: #ffd166;
+}
+
 .boat-hud-header {
   width: 100%;
   display: flex;
